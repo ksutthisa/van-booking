@@ -6,7 +6,7 @@
  * (หากเว้นว่างไว้ เว็บจะทำงานในโหมดทดสอบ/Preview ด้วยข้อมูลตัวอย่างจากชีตจริง)
  */
 window.VAN_CONFIG = {
-  APPS_SCRIPT_URL: '', // ตัวอย่าง: 'https://script.google.com/macros/s/AKfycb.../exec'
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxAa2nNHlx06quKL5m02oaE8J-vd5asIyhezkthc0PpGAAZb5U1kPd4JZRje1bG-dN7/exec',
   SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1fqPmtsQmabfbgmc4EIJYc7fYp-dImw2KniL9CwpPNa4/edit',
   DEMO_ADMIN_PIN: '2569',
   SEATS_PER_VAN: 10,
