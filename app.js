@@ -16,10 +16,31 @@
     view: 'home',
     selectedCentralDay: 21,
     publicSummary: null,
+    settings: getDefaultEventSettings(),
     adminPin: sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '',
     adminData: null,
     adminTab: 'daily'
   };
+
+  function getDefaultEventSettings() {
+    const ev = CFG.EVENT || {};
+    return {
+      title: ev.title || 'งานบุญประจำปี',
+      shortTitle: ev.shortTitle || 'จองรถตู้ร่วมงานบุญ',
+      subtitle: ev.subtitle || 'ระบบจองรถตู้ • ศูนย์พุทธศาสตร์ศึกษา DCI อยุธยา',
+      badgeText: ev.badgeText || '✨ ระบบลงชื่อเดินทางร่วมงานบุญ',
+      dateRange: ev.dateRange || '',
+      venue: ev.venue || '',
+      vanInfoTitle: ev.vanInfoTitle || 'การจัดรถตู้มาร่วมงานบุญ',
+      vanPhone: ev.vanPhone || '098-658-8284',
+      eventPhones: Array.isArray(ev.eventPhones) ? ev.eventPhones.join(', ') : String(ev.eventPhones || ''),
+      heroImage: ev.heroImage || 'Picture/card1.jpg',
+      vanInfoImage: ev.vanInfoImage || 'Picture/1.png',
+      seatsPerVan: CFG.SEATS_PER_VAN || 10,
+      maxReimbursement: CFG.MAX_REIMBURSEMENT || 3000,
+      plannedBudget: CFG.PLANNED_BUDGET || 88200
+    };
+  }
 
   // ============================================================
   // Initial Demo Seed (ข้อมูลจริงปัจจุบันจาก Google Sheets)
@@ -102,7 +123,8 @@
       totalCentralPassengers: activeCentral.length,
       totalCentralVans: days.reduce((sum, d) => sum + d.vansCount, 0),
       totalLeaderVans: activeLeaders.length,
-      days
+      days,
+      settings: db.settings ? { ...getDefaultEventSettings(), ...db.settings } : getDefaultEventSettings()
     };
   }
 
@@ -298,6 +320,12 @@
       if (action === 'adminSyncAll') {
         return { syncedAt: nowStr };
       }
+
+      if (action === 'adminSaveSettings') {
+        db.settings = { ...getDefaultEventSettings(), ...(db.settings || {}), ...(payload.settings || {}) };
+        saveDemoDb(db);
+        return { settings: db.settings, summary: buildDemoPublicSummary(db) };
+      }
     }
 
     throw new Error('Unknown action: ' + action);
@@ -425,6 +453,110 @@
       history.replaceState(null, '', '#' + viewName);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function applyEventSettings(incoming) {
+    const s = { ...state.settings, ...(incoming || {}) };
+    state.settings = s;
+
+    if (Number(s.maxReimbursement) > 0) CFG.MAX_REIMBURSEMENT = Number(s.maxReimbursement);
+    if (Number(s.plannedBudget) > 0) CFG.PLANNED_BUDGET = Number(s.plannedBudget);
+
+    document.title = `จองรถตู้ ${s.title}`;
+    const setText = (sel, txt) => {
+      const el = $(sel);
+      if (el && txt != null) el.textContent = txt;
+    };
+
+    setText('#navShortTitle', s.shortTitle);
+    setText('#navSubtitle', s.subtitle);
+    setText('#heroBadge', s.badgeText);
+    setText('#heroTitle', s.title);
+    setText('#heroDateRange', s.dateRange);
+    setText('#heroVenue', s.venue);
+    setText('#vanInfoHeading', s.vanInfoTitle);
+    setText('#vanRuleMaxReimburse', Number(s.maxReimbursement || 3000).toLocaleString());
+    setText('#footerEventTitle', s.title);
+    setText('#footerDateRange', s.dateRange);
+    setText('#footerEventVenue', `${s.venue} • สอบถามเรื่องรถตู้ โทร. ${s.vanPhone}`);
+
+    if (s.heroImage) {
+      if ($('#heroPosterImg')) $('#heroPosterImg').src = s.heroImage;
+      if ($('#heroPosterWrap')) {
+        $('#heroPosterWrap').dataset.lightbox = s.heroImage;
+        $('#heroPosterWrap').dataset.caption = `${s.title} (${s.dateRange})`;
+      }
+    }
+
+    if (s.vanInfoImage) {
+      if ($('#vanInfoImg')) $('#vanInfoImg').src = s.vanInfoImage;
+      if ($('#vanInfoImgWrap')) {
+        $('#vanInfoImgWrap').dataset.lightbox = s.vanInfoImage;
+        $('#vanInfoImgWrap').dataset.caption = s.vanInfoTitle;
+      }
+    }
+
+    const contactRow = $('#contactRow');
+    if (contactRow) {
+      const chips = [];
+      if (s.vanPhone) {
+        const cleanTel = String(s.vanPhone).replace(/[^0-9+]/g, '');
+        chips.push(`<a href="tel:${escapeHtml(cleanTel)}" class="phone-chip">📞 สอบถามเรื่องรถตู้: ${escapeHtml(s.vanPhone)}</a>`);
+      }
+      const eventPhonesList = String(s.eventPhones || '').split(',').map((p) => p.trim()).filter(Boolean);
+      eventPhonesList.forEach((ph, idx) => {
+        const cleanTel = ph.replace(/[^0-9+]/g, '');
+        const prefix = idx === 0 ? 'สอบถามงานบุญ: ' : '';
+        chips.push(`<a href="tel:${escapeHtml(cleanTel)}" class="phone-chip">📞 ${prefix}${escapeHtml(ph)}</a>`);
+      });
+      contactRow.innerHTML = chips.join('');
+    }
+  }
+
+  function renderSettingsTab() {
+    const presetWrap = $('#presetButtons');
+    if (presetWrap && Array.isArray(CFG.EVENT_PRESETS)) {
+      presetWrap.innerHTML = CFG.EVENT_PRESETS.map((p) => `
+        <button type="button" class="btn btn-outline btn-sm" data-apply-preset="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>
+      `).join('');
+    }
+
+    const s = state.settings;
+    const setVal = (sel, val) => {
+      const el = $(sel);
+      if (el) el.value = val == null ? '' : String(val);
+    };
+    setVal('#setTitle', s.title);
+    setVal('#setShortTitle', s.shortTitle);
+    setVal('#setBadgeText', s.badgeText);
+    setVal('#setSubtitle', s.subtitle);
+    setVal('#setDateRange', s.dateRange);
+    setVal('#setVanInfoTitle', s.vanInfoTitle);
+    setVal('#setVenue', s.venue);
+    setVal('#setVanPhone', s.vanPhone);
+    setVal('#setEventPhones', s.eventPhones);
+    setVal('#setHeroImage', s.heroImage);
+    setVal('#setVanInfoImage', s.vanInfoImage);
+    setVal('#setMaxReimburse', s.maxReimbursement);
+    setVal('#setPlannedBudget', s.plannedBudget);
+  }
+
+  function readSettingsFromForm() {
+    return {
+      title: $('#setTitle').value.trim(),
+      shortTitle: $('#setShortTitle').value.trim(),
+      badgeText: $('#setBadgeText').value.trim(),
+      subtitle: $('#setSubtitle').value.trim(),
+      dateRange: $('#setDateRange').value.trim(),
+      vanInfoTitle: $('#setVanInfoTitle').value.trim(),
+      venue: $('#setVenue').value.trim(),
+      vanPhone: $('#setVanPhone').value.trim(),
+      eventPhones: $('#setEventPhones').value.trim(),
+      heroImage: $('#setHeroImage').value.trim() || 'Picture/card1.jpg',
+      vanInfoImage: $('#setVanInfoImage').value.trim() || 'Picture/1.png',
+      maxReimbursement: Number($('#setMaxReimburse').value || 3000),
+      plannedBudget: Number($('#setPlannedBudget').value || 88200)
+    };
   }
 
   // ============================================================
@@ -766,6 +898,7 @@
       state.adminPin = pin;
       state.adminData = data;
       state.publicSummary = data.summary;
+      if (data.settings) applyEventSettings(data.settings);
       sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
 
       $('#adminLoginPanel').classList.add('hidden');
@@ -774,6 +907,7 @@
 
       renderHome();
       renderAdminDashboard();
+      renderSettingsTab();
     } catch (err) {
       state.adminPin = '';
       sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
@@ -1477,6 +1611,9 @@
   async function refreshPublicSummary() {
     try {
       state.publicSummary = await apiGet('publicSummary');
+      if (state.publicSummary && state.publicSummary.settings) {
+        applyEventSettings(state.publicSummary.settings);
+      }
       renderHome();
       if (state.view === 'central') {
         syncCentralFormWithDay(state.selectedCentralDay);
@@ -1547,6 +1684,17 @@
       const tabBtn = e.target.closest('[data-admin-tab]');
       if (tabBtn) {
         switchAdminTab(tabBtn.dataset.adminTab);
+        return;
+      }
+
+      const presetBtn = e.target.closest('[data-apply-preset]');
+      if (presetBtn) {
+        const preset = (CFG.EVENT_PRESETS || []).find((p) => p.id === presetBtn.dataset.applyPreset);
+        if (preset) {
+          applyEventSettings(preset.settings);
+          renderSettingsTab();
+          showToast(`โหลดแม่แบบ "${preset.label}" แล้ว — ปรับแก้ข้อความและกดบันทึกได้เลย`, 'success');
+        }
       }
     });
 
@@ -1633,6 +1781,68 @@
       const idChk = e.target.closest('[data-leader-check-id]');
       if (idChk) {
         toggleLeaderDocCheckbox(idChk.dataset.leaderCheckId, 'id', idChk.checked);
+      }
+    });
+
+    // Admin settings form (เปลี่ยนหัวเว็บและแม่แบบงานบุญ)
+    $('#eventSettingsForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newSettings = readSettingsFromForm();
+      if (!newSettings.title || !newSettings.shortTitle) {
+        showToast('กรุณากรอกชื่องานเต็มและชื่อย่อของงาน', 'error');
+        return;
+      }
+      const btn = $('#btnSaveSettings');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึกการตั้งค่า...';
+      try {
+        const res = await apiPost({
+          action: 'adminSaveSettings',
+          pin: state.adminPin,
+          settings: newSettings
+        });
+        applyEventSettings(res?.settings || newSettings);
+        renderSettingsTab();
+        showToast('บันทึกการตั้งค่างานลง Google Sheets เรียบร้อยแล้ว! ทุกคนจะเห็นหัวเว็บใหม่ทันที', 'success');
+      } catch (err) {
+        if (String(err.message || '').includes('Unknown POST action')) {
+          applyEventSettings(newSettings);
+          showToast('ดูตัวอย่างบนหน้าจอแล้ว — หากต้องการบันทึกถาวรเข้า Google Sheets กรุณาอัปเดตโค้ด gas/Code.gs ใน Apps Script (New version) ก่อนครับ', 'error');
+        } else {
+          showToast(err.message || 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกการตั้งค่าลง Google Sheets';
+      }
+    });
+
+    $('#btnPreviewSettings')?.addEventListener('click', () => {
+      const s = readSettingsFromForm();
+      applyEventSettings(s);
+      showToast('อัปเดตตัวอย่างหัวเว็บแล้ว ลองกดดูที่ "หน้าแรก" ได้เลยครับ', 'success');
+    });
+
+    $('#btnCopyConfigSnippet')?.addEventListener('click', async () => {
+      const s = readSettingsFromForm();
+      const snippet = JSON.stringify({
+        title: s.title,
+        shortTitle: s.shortTitle,
+        subtitle: s.subtitle,
+        badgeText: s.badgeText,
+        dateRange: s.dateRange,
+        venue: s.venue,
+        vanInfoTitle: s.vanInfoTitle,
+        heroImage: s.heroImage,
+        vanInfoImage: s.vanInfoImage,
+        vanPhone: s.vanPhone,
+        eventPhones: s.eventPhones.split(',').map((x) => x.trim()).filter(Boolean)
+      }, null, 2);
+      try {
+        await navigator.clipboard.writeText(snippet);
+        showToast('คัดลอกค่า EVENT สำหรับ config.js แล้ว', 'success');
+      } catch (e) {
+        prompt('คัดลอกโค้ดด้านล่างนี้ไปวางใน config.js:', snippet);
       }
     });
 
@@ -1734,6 +1944,7 @@
     if (!IS_LIVE) {
       $('#modeBanner').classList.remove('hidden');
     }
+    applyEventSettings(state.settings);
     initLeaderForm();
     populateAdminDayFilters();
     initEventListeners();

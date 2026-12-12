@@ -22,8 +22,8 @@
       <a class="brand" data-nav="home">
         <div class="brand-mark" aria-hidden="true">🪷</div>
         <div class="brand-text">
-          <h1>สมโภชองค์พระประธาน 21–27 ธ.ค. 69</h1>
-          <span>ระบบจองรถตู้ • ศูนย์พุทธศาสตร์ศึกษา DCI อยุธยา</span>
+          <h1 id="navShortTitle">สมโภชองค์พระประธาน 21–27 ธ.ค. 69</h1>
+          <span id="navSubtitle">ระบบจองรถตู้ • ศูนย์พุทธศาสตร์ศึกษา DCI อยุธยา</span>
         </div>
       </a>
 
@@ -44,10 +44,10 @@
       <!-- Hero Event Card -->
       <div class="hero-card">
         <div class="hero-content">
-          <div class="hero-badge">✨ ระบบลงชื่อเดินทางร่วมงานบุญ</div>
-          <h2 class="hero-title">พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</h2>
-          <div class="hero-dates">ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</div>
-          <p class="hero-venue">ประดิษฐาน ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา</p>
+          <div class="hero-badge" id="heroBadge">✨ ระบบลงชื่อเดินทางร่วมงานบุญ</div>
+          <h2 class="hero-title" id="heroTitle">พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</h2>
+          <div class="hero-dates" id="heroDateRange">ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</div>
+          <p class="hero-venue" id="heroVenue">ประดิษฐาน ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา</p>
 
           <div class="hero-stats">
             <div class="stat-pill">
@@ -71,8 +71,8 @@
         </div>
 
         <div class="hero-media">
-          <div class="hero-poster-wrap" data-lightbox="Picture/card1.jpg" data-caption="พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร (21–27 ธันวาคม พ.ศ. 2569)">
-            <img src="Picture/card1.jpg" alt="โปสเตอร์งานพิธีสมโภชองค์พระประธาน 21-27 ธันวาคม 2569" />
+          <div id="heroPosterWrap" class="hero-poster-wrap" data-lightbox="Picture/card1.jpg" data-caption="พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร (21–27 ธันวาคม พ.ศ. 2569)">
+            <img id="heroPosterImg" src="Picture/card1.jpg" alt="โปสเตอร์งาน" />
             <span class="zoom-hint">🔍 คลิกดูภาพเต็ม</span>
           </div>
         </div>
@@ -144,13 +144,13 @@
       <!-- การ์ดรายละเอียดเงื่อนไขการจัดรถตู้ (1.png) -->
       <div class="section-block">
         <div class="info-strip">
-          <div class="info-strip-img" data-lightbox="Picture/1.png" data-caption="รายละเอียดและเงื่อนไขการจัดรถตู้ งานสมโภชพระประธาน 21–27 ธันวาคม 2569">
-            <img src="Picture/1.png" alt="รายละเอียดการจัดรถตู้ 21-27 ธันวาคม 2569" loading="lazy" />
+          <div id="vanInfoImgWrap" class="info-strip-img" data-lightbox="Picture/1.png" data-caption="รายละเอียดและเงื่อนไขการจัดรถตู้">
+            <img id="vanInfoImg" src="Picture/1.png" alt="รายละเอียดการจัดรถตู้" loading="lazy" />
             <span class="zoom-hint">🔍 ขยายดูเงื่อนไข</span>
           </div>
           <div>
             <div class="section-eyebrow">เงื่อนไขและข้อมูลการติดต่อ</div>
-            <h2 class="section-title">การจัดรถตู้มางานสมโภชพระประธาน</h2>
+            <h2 class="section-title" id="vanInfoHeading">การจัดรถตู้มางานสมโภชพระประธาน</h2>
             <p class="section-sub">กรุณาตรวจสอบเงื่อนไขการเบิกค่ารถและเวลารถส่วนกลางออกในแต่ละวันก่อนลงทะเบียน</p>
 
             <div class="rule-boxes">
@@ -160,11 +160,11 @@
               </div>
               <div class="rule-box">
                 <h4>2. ผู้นำรถ &amp; การเบิกค่ารถ</h4>
-                <p>เบิกได้ไม่เกิน 3,000 บาท/คัน (รับแผ่นจารึกระดับ 1,000) หรือไม่เบิกค่ารถ (รับแผ่นจารึกระดับ 3,000) พร้อมนำสำเนาทะเบียนรถ + สำเนาบัตรประชาชนมายื่น</p>
+                <p>เบิกได้ไม่เกิน <span id="vanRuleMaxReimburse">3,000</span> บาท/คัน (รับแผ่นจารึกระดับ 1,000) หรือไม่เบิกค่ารถ (รับแผ่นจารึกระดับ 3,000) พร้อมนำสำเนารถตู้ + สำเนาบัตรประชาชน/ใบขับขี่มายื่น</p>
               </div>
             </div>
 
-            <div class="contact-row">
+            <div id="contactRow" class="contact-row">
               <a href="tel:0986588284" class="phone-chip">📞 สอบถามเรื่องรถตู้: 098-658-8284</a>
               <a href="tel:0661455399" class="phone-chip">📞 สอบถามงานบุญ: 066-145-5399</a>
               <a href="tel:0905519265" class="phone-chip">📞 090-551-9265</a>
@@ -459,6 +459,7 @@
             <button type="button" class="tab-btn active" data-admin-tab="daily">📅 สรุปรายวัน (แยกไป / กลับ)</button>
             <button type="button" class="tab-btn" data-admin-tab="central">🚐 รายชื่อขึ้นรถ (ไป / กลับ)</button>
             <button type="button" class="tab-btn" data-admin-tab="leader">📋 รายการผู้นำรถ &amp; เบิกจ่าย</button>
+            <button type="button" class="tab-btn" data-admin-tab="settings">⚙️ ตั้งค่างาน / เปลี่ยนหัวเว็บ</button>
           </div>
         </div>
 
@@ -587,14 +588,107 @@
             </table>
           </div>
         </div>
+
+        <!-- Tab 4: Event Header / Template Settings -->
+        <div id="admin-tab-settings" class="admin-tab-panel hidden">
+          <div class="card-panel">
+            <div class="section-header" style="margin-bottom: 16px;">
+              <div>
+                <div class="section-eyebrow">ใช้เป็นแม่แบบสำหรับงานบุญทุกปี</div>
+                <h3 style="font-size: 1.25rem; color: var(--maroon);">⚙️ ตั้งค่าหัวเว็บและรายละเอียดงาน</h3>
+                <p class="section-sub">เลือกแม่แบบงานประจำปี (เช่น งานกฐินแสงสว่างแห่งดวงปัญญา) หรือแก้ไขชื่องาน วันที่ สถานที่ และเบอร์ติดต่อได้ทันที</p>
+              </div>
+            </div>
+
+            <div class="preset-bar">
+              <span class="preset-label">เลือกแม่แบบด่วน:</span>
+              <div id="presetButtons" class="preset-buttons"></div>
+            </div>
+
+            <form id="eventSettingsForm" style="margin-top: 18px;">
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="setTitle">ชื่องานเต็ม (แสดงที่หน้าแรกและชื่อแท็บเว็บ) <span class="req">*</span></label>
+                  <input id="setTitle" name="title" type="text" class="input" required />
+                </div>
+
+                <div class="field">
+                  <label for="setShortTitle">ชื่อย่อของงาน (แสดงบนแถบเมนูด้านบน) <span class="req">*</span></label>
+                  <input id="setShortTitle" name="shortTitle" type="text" class="input" required />
+                </div>
+
+                <div class="field">
+                  <label for="setBadgeText">ป้ายข้อความด้านบนชื่องาน</label>
+                  <input id="setBadgeText" name="badgeText" type="text" class="input" />
+                </div>
+
+                <div class="field full">
+                  <label for="setSubtitle">ข้อความรองใต้แถบเมนูด้านบน</label>
+                  <input id="setSubtitle" name="subtitle" type="text" class="input" />
+                </div>
+
+                <div class="field">
+                  <label for="setDateRange">ช่วงวันที่จัดงาน / ปี พ.ศ. <span class="req">*</span></label>
+                  <input id="setDateRange" name="dateRange" type="text" class="input" required />
+                </div>
+
+                <div class="field">
+                  <label for="setVanInfoTitle">หัวข้อการ์ดรายละเอียดรถตู้</label>
+                  <input id="setVanInfoTitle" name="vanInfoTitle" type="text" class="input" />
+                </div>
+
+                <div class="field full">
+                  <label for="setVenue">สถานที่จัดงาน <span class="req">*</span></label>
+                  <input id="setVenue" name="venue" type="text" class="input" required />
+                </div>
+
+                <div class="field">
+                  <label for="setVanPhone">เบอร์โทรสอบถามเรื่องรถตู้</label>
+                  <input id="setVanPhone" name="vanPhone" type="text" class="input" />
+                </div>
+
+                <div class="field">
+                  <label for="setEventPhones">เบอร์โทรสอบถามงานบุญ (คั่นด้วย ,)</label>
+                  <input id="setEventPhones" name="eventPhones" type="text" class="input" />
+                </div>
+
+                <div class="field">
+                  <label for="setHeroImage">รูปโปสเตอร์หลัก (พาธในโฟลเดอร์ หรือ ลิงก์รูป URL)</label>
+                  <input id="setHeroImage" name="heroImage" type="text" class="input" placeholder="Picture/card1.jpg หรือ https://..." />
+                </div>
+
+                <div class="field">
+                  <label for="setVanInfoImage">รูปการ์ดเงื่อนไขรถตู้ (พาธในโฟลเดอร์ หรือ ลิงก์รูป URL)</label>
+                  <input id="setVanInfoImage" name="vanInfoImage" type="text" class="input" placeholder="Picture/1.png หรือ https://..." />
+                </div>
+
+                <div class="field">
+                  <label for="setMaxReimburse">วงเงินเบิกค่ารถผู้นำรถสูงสุด (บาท/คัน)</label>
+                  <input id="setMaxReimburse" name="maxReimbursement" type="number" min="0" step="100" class="input" />
+                </div>
+
+                <div class="field">
+                  <label for="setPlannedBudget">งบประมาณค่ารถรวมที่ตั้งไว้ (บาท)</label>
+                  <input id="setPlannedBudget" name="plannedBudget" type="number" min="0" step="100" class="input" />
+                </div>
+
+                <div class="field full" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+                  <button type="submit" id="btnSaveSettings" class="btn btn-primary">💾 บันทึกการตั้งค่าลง Google Sheets</button>
+                  <button type="button" id="btnPreviewSettings" class="btn btn-gold">👁️ ดูตัวอย่างหัวเว็บทันที</button>
+                  <button type="button" id="btnCopyConfigSnippet" class="btn btn-outline">📋 คัดลอกค่า EVENT สำหรับ config.js</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container">
-      <div><strong>พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</strong> • ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</div>
-      <div>ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา • สอบถามเรื่องรถตู้ โทร. 098-658-8284</div>
+      <div><strong id="footerEventTitle">พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</strong> • <span id="footerDateRange">ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</span></div>
+      <div id="footerEventVenue">ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา • สอบถามเรื่องรถตู้ โทร. 098-658-8284</div>
     </div>
   </footer>
 

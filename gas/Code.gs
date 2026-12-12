@@ -21,6 +21,7 @@ const CONFIG = {
   SHEETS: {
     DB_CENTRAL: 'DB_รถส่วนกลาง',
     DB_LEADER: 'DB_ผู้นำรถ',
+    DB_SETTINGS: 'DB_ตั้งค่า',
     SUMMARY: 'สรุปรายวัน',
     DISPLAY_LEADER: 'ผู้นำรถ',
     DISPLAY_CENTRAL_PREFIX: 'รถส่วนกลาง '
@@ -155,6 +156,13 @@ function doPost(e) {
           return jsonResponse({ ok: true, syncedAt: formatThaiTimestamp(new Date()) });
         });
       }
+
+      if (action === 'adminSaveSettings') {
+        return withLock(function () {
+          const saved = handleAdminSaveSettings(ss, payload.settings || {});
+          return jsonResponse({ ok: true, data: saved });
+        });
+      }
     }
 
     return jsonResponse({ ok: false, error: 'Unknown POST action: ' + action });
@@ -237,6 +245,97 @@ function ensureDbSheets(ss) {
     ]);
   }
   return { central: central, leader: leader };
+}
+
+function ensureSettingsSheet(ss) {
+  let sheet = ss.getSheetByName(CONFIG.SHEETS.DB_SETTINGS);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.SHEETS.DB_SETTINGS);
+    sheet.appendRow(['คีย์ (Key)', 'ค่าที่ใช้งาน (Value)', 'คำอธิบาย']);
+  }
+  return sheet;
+}
+
+function readSettings(ss) {
+  const defaults = {
+    title: 'พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร',
+    shortTitle: 'สมโภชองค์พระประธาน 21–27 ธ.ค. 69',
+    subtitle: 'ระบบจองรถตู้ • ศูนย์พุทธศาสตร์ศึกษา DCI อยุธยา',
+    badgeText: '✨ ระบบลงชื่อเดินทางร่วมงานบุญ',
+    dateRange: 'ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569',
+    venue: 'ประดิษฐาน ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา',
+    vanInfoTitle: 'การจัดรถตู้มางานสมโภชพระประธาน',
+    vanPhone: '098-658-8284',
+    eventPhones: '066-145-5399, 090-551-9265',
+    heroImage: 'Picture/card1.jpg',
+    vanInfoImage: 'Picture/1.png',
+    seatsPerVan: CONFIG.SEATS_PER_VAN,
+    maxReimbursement: CONFIG.MAX_REIMBURSEMENT,
+    plannedBudget: CONFIG.PLANNED_BUDGET
+  };
+
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.DB_SETTINGS);
+  if (!sheet || sheet.getLastRow() < 2) return defaults;
+
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+  const out = Object.assign({}, defaults);
+  values.forEach(function (row) {
+    const k = cleanStr(row[0]);
+    if (!k) return;
+    const raw = row[1];
+    if (k === 'seatsPerVan' || k === 'maxReimbursement' || k === 'plannedBudget') {
+      const num = Number(raw);
+      if (!isNaN(num) && num > 0) out[k] = num;
+    } else if (cleanStr(raw)) {
+      out[k] = cleanStr(raw);
+    }
+  });
+  return out;
+}
+
+function handleAdminSaveSettings(ss, incoming) {
+  const sheet = ensureSettingsSheet(ss);
+  const allowedKeys = [
+    ['title', 'ชื่องานเต็ม (แสดงหัวหน้าแรกและชื่อแท็บเบราว์เซอร์)'],
+    ['shortTitle', 'ชื่อย่อของงาน (แสดงบนแถบเมนูด้านบน)'],
+    ['subtitle', 'ข้อความรองใต้ชื่อย่อบนแถบเมนู'],
+    ['badgeText', 'ป้ายข้อความเหนือชื่องาน'],
+    ['dateRange', 'ช่วงวันที่จัดงานและปี พ.ศ.'],
+    ['venue', 'สถานที่จัดงาน'],
+    ['vanInfoTitle', 'หัวข้อการ์ดรายละเอียดและเงื่อนไขรถตู้'],
+    ['vanPhone', 'เบอร์โทรศัพท์สอบถามเรื่องรถตู้'],
+    ['eventPhones', 'เบอร์โทรศัพท์สอบถามรายละเอียดงาน (คั่นด้วยเครื่องหมายจุลภาค)'],
+    ['heroImage', 'ไฟล์รูปหรือ URL โปสเตอร์หลักของงาน'],
+    ['vanInfoImage', 'ไฟล์รูปหรือ URL การ์ดเงื่อนไขการจัดรถตู้'],
+    ['seatsPerVan', 'จำนวนที่นั่งต่อรถตู้ 1 คัน (ตัดรอบอัตโนมัติ)'],
+    ['maxReimbursement', 'วงเงินเบิกค่ารถผู้นำรถสูงสุด (บาท/คัน)'],
+    ['plannedBudget', 'งบประมาณค่ารถรวมที่ตั้งไว้ (บาท)']
+  ];
+
+  const current = readSettings(ss);
+  const merged = Object.assign({}, current);
+  allowedKeys.forEach(function (pair) {
+    const k = pair[0];
+    if (incoming[k] !== undefined && incoming[k] !== null && String(incoming[k]).trim() !== '') {
+      if (k === 'seatsPerVan' || k === 'maxReimbursement' || k === 'plannedBudget') {
+        const n = Number(incoming[k]);
+        if (!isNaN(n) && n > 0) merged[k] = n;
+      } else {
+        merged[k] = cleanStr(incoming[k]);
+      }
+    }
+  });
+
+  const rows = [['คีย์ (Key)', 'ค่าที่ใช้งาน (Value)', 'คำอธิบาย']];
+  allowedKeys.forEach(function (pair) {
+    rows.push([pair[0], merged[pair[0]], pair[1]]);
+  });
+
+  sheet.getRange(1, 1, rows.length, 3).setValues(rows);
+  return {
+    settings: readSettings(ss),
+    summary: buildPublicSummary(ss)
+  };
 }
 
 function readCentralRows(ss) {
@@ -341,7 +440,8 @@ function buildPublicSummary(ss) {
     totalCentralPassengers: central.length,
     totalCentralVans: days.reduce(function (acc, d) { return acc + d.vansCount; }, 0),
     totalLeaderVans: leaders.length,
-    days: days
+    days: days,
+    settings: readSettings(ss)
   };
 }
 
@@ -358,8 +458,9 @@ function buildAdminData(ss) {
 
   return {
     summary: summary,
+    settings: readSettings(ss),
     budget: {
-      plannedBudget: CONFIG.PLANNED_BUDGET,
+      plannedBudget: readSettings(ss).plannedBudget || CONFIG.PLANNED_BUDGET,
       totalLeaderReimburse: totalReimburseAmount,
       reimburseCount: reimburseCount,
       nonReimburseCount: nonReimburseCount
