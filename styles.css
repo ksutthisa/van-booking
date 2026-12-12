@@ -1014,6 +1014,95 @@ a {
   font-size: 0.93rem;
 }
 
+.doc-checklist-box {
+  margin-top: 12px;
+  background: var(--surface-gold);
+  border: 1.5px solid #e7cfa0;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.doc-checklist-title {
+  font-family: var(--font-heading);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--maroon);
+  margin-bottom: 10px;
+}
+
+.doc-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.doc-check-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  background: #fff;
+  border: 1.5px solid #dfd0b6;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.doc-check-card:hover {
+  border-color: var(--gold);
+}
+
+.doc-check-card input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  margin-top: 2px;
+  accent-color: var(--emerald);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.doc-check-card:has(input:checked) {
+  border-color: var(--emerald);
+  background: #f2fbf6;
+  box-shadow: 0 0 0 2px rgba(28, 124, 77, 0.12);
+}
+
+.doc-check-card strong {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 0.94rem;
+  color: var(--ink);
+}
+
+.doc-check-card span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.admin-doc-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: var(--font-heading);
+  font-size: 0.82rem;
+}
+
+.admin-doc-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--emerald);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .doc-check-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .side-schedule-card {
   background: var(--surface);
   border: 1px solid var(--border);

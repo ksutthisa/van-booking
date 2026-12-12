@@ -338,6 +338,24 @@
     return n <= 0 ? 0 : Math.ceil(n / CFG.SEATS_PER_VAN);
   }
 
+  function parseLeaderDocs(row) {
+    const rawStatus = String(row.docStatus || '');
+    const rawNote = String(row.note || '');
+    const hasBracketInStatus = rawStatus.includes('[');
+    const source = hasBracketInStatus ? rawStatus : `${rawStatus} ${rawNote}`;
+    const vanCopy = source.includes('สำเนารถตู้ ✓');
+    const idCopy = source.includes('บัตร ปชช./ใบขับขี่ ✓') || source.includes('บัตร/ใบขับขี่ ✓');
+    const baseStatus = rawStatus.replace(/\s*\[.*\]\s*$/, '').trim() || (row.reimburse === 'เบิก' ? 'รอรับเอกสาร' : 'ไม่ต้องเบิก');
+    return { baseStatus, vanCopy, idCopy };
+  }
+
+  function formatLeaderDocStatus(baseStatus, vanCopy, idCopy) {
+    const parts = [];
+    if (vanCopy) parts.push('สำเนารถตู้ ✓');
+    if (idCopy) parts.push('บัตร ปชช./ใบขับขี่ ✓');
+    return parts.length > 0 ? `${baseStatus} [${parts.join(', ')}]` : baseStatus;
+  }
+
   function getDaySummary(day) {
     if (!state.publicSummary) {
       return {
@@ -561,7 +579,11 @@
     $('#cardReimburseNo').classList.toggle('selected', !isYes);
     $('#reimburseAmountWrap').classList.toggle('hidden', !isYes);
     $('#lAmount').required = isYes;
-    if (!isYes) $('#lAmount').value = '';
+    if (!isYes) {
+      $('#lAmount').value = '';
+      if ($('#lDocVanCopy')) $('#lDocVanCopy').checked = false;
+      if ($('#lDocIdCopy')) $('#lDocIdCopy').checked = false;
+    }
   }
 
   // ============================================================
@@ -642,7 +664,9 @@
     const pickupPoint = $('#lPickupPoint').value.trim();
     const reimburse = document.querySelector('input[name="reimburse"]:checked')?.value || 'เบิก';
     const amount = reimburse === 'เบิก' ? Number($('#lAmount').value || 0) : 0;
-    const note = $('#lNote').value.trim();
+    const hasVanCopy = reimburse === 'เบิก' && Boolean($('#lDocVanCopy')?.checked);
+    const hasIdCopy = reimburse === 'เบิก' && Boolean($('#lDocIdCopy')?.checked);
+    const rawNote = $('#lNote').value.trim();
 
     if (!fullName || !phone || !coordinator || !pickupPoint) {
       showToast('กรุณากรอกข้อมูลผู้นำรถและจุดออกรถให้ครบถ้วน', 'error');
@@ -663,6 +687,14 @@
       }
     }
 
+    const baseDocStatus = reimburse === 'เบิก' ? 'รอรับเอกสาร' : 'ไม่ต้องเบิก';
+    const docStatus = formatLeaderDocStatus(baseDocStatus, hasVanCopy, hasIdCopy);
+    const docParts = [];
+    if (hasVanCopy) docParts.push('สำเนารถตู้ ✓');
+    if (hasIdCopy) docParts.push('บัตร ปชช./ใบขับขี่ ✓');
+    const docTag = docParts.length > 0 ? `[เอกสาร: ${docParts.join(', ')}]` : '';
+    const note = [rawNote, docTag].filter(Boolean).join(' ');
+
     const btn = $('#btnSubmitLeader');
     btn.disabled = true;
     btn.textContent = 'กำลังบันทึกข้อมูล...';
@@ -679,6 +711,7 @@
         pickupPoint,
         reimburse,
         amount,
+        docStatus,
         note
       });
 
@@ -700,7 +733,8 @@
         ['สิทธิ์แผ่นจารึก', res.plaqueLevel]
       ];
       if (res.reimburse === 'เบิก') {
-        rows.push(['เอกสารที่ต้องนำมา', 'สำเนาทะเบียนรถ + สำเนาบัตรประชาชน']);
+        rows.push(['สำเนารถตู้', hasVanCopy ? '✅ ยืนยันเตรียมเอกสารแล้ว' : '⏳ อย่าลืมนำมายื่นวันงาน']);
+        rows.push(['สำเนาบัตรประชาชน / ใบขับขี่', hasIdCopy ? '✅ ยืนยันเตรียมเอกสารแล้ว' : '⏳ อย่าลืมนำมายื่นวันงาน']);
       }
 
       openReceiptModal({
@@ -1078,13 +1112,15 @@
 
     const tbody = $('#adminLeaderBody');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบข้อมูลผู้นำรถตามเงื่อนไขที่เลือก</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบข้อมูลผู้นำรถตามเงื่อนไขที่เลือก</td></tr>`;
       return;
     }
 
     const docOptions = ['รอรับเอกสาร', 'ตรวจรับแล้ว', 'เบิกจ่ายแล้ว', 'ไม่ต้องเบิก'];
 
-    tbody.innerHTML = filtered.map((r) => `
+    tbody.innerHTML = filtered.map((r) => {
+      const docs = parseLeaderDocs(r);
+      return `
       <tr>
         <td><strong>${r.departDate}–${r.returnDate} ธ.ค.</strong></td>
         <td>${escapeHtml(r.vanType)}</td>
@@ -1097,9 +1133,21 @@
             : `<span class="badge badge-green">ไม่เบิก</span>`}
         </td>
         <td><span class="badge badge-gold">${escapeHtml(r.plaqueLevel)}</span></td>
+        <td style="text-align: center;">
+          <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนารถตู้">
+            <input type="checkbox" data-leader-check-van="${escapeHtml(r.id)}" ${docs.vanCopy ? 'checked' : ''} />
+            <span>${docs.vanCopy ? 'มีแล้ว' : ''}</span>
+          </label>
+        </td>
+        <td style="text-align: center;">
+          <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนาบัตรประชาชน / ใบขับขี่">
+            <input type="checkbox" data-leader-check-id="${escapeHtml(r.id)}" ${docs.idCopy ? 'checked' : ''} />
+            <span>${docs.idCopy ? 'มีแล้ว' : ''}</span>
+          </label>
+        </td>
         <td>
           <select class="input" style="padding: 5px 8px; font-size: 0.84rem; min-width: 124px;" data-leader-doc="${escapeHtml(r.id)}">
-            ${docOptions.map((opt) => `<option value="${opt}" ${r.docStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            ${docOptions.map((opt) => `<option value="${opt}" ${docs.baseStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
           </select>
         </td>
         <td style="white-space: nowrap;">
@@ -1107,7 +1155,8 @@
           <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
   }
 
   function switchAdminTab(tabName) {
@@ -1196,6 +1245,7 @@
     if (!row) return;
 
     const vanTypes = ['รถตู้ 10 ที่นั่ง', 'รถตู้ 15 ที่นั่ง', 'รถตู้ VIP', 'อื่นๆ'];
+    const docs = parseLeaderDocs(row);
     $('#editModalTitle').textContent = `แก้ไขข้อมูลผู้นำรถ (${row.id})`;
     $('#editModalForm').innerHTML = `
       <div class="form-grid">
@@ -1245,6 +1295,19 @@
           <input name="amount" type="number" min="0" max="3000" class="input" value="${Number(row.amount || 0)}" />
         </div>
         <div class="field full">
+          <label>เอกสารประกอบการเบิก</label>
+          <div class="doc-check-grid">
+            <label class="doc-check-card">
+              <input type="checkbox" name="docVanCopy" ${docs.vanCopy ? 'checked' : ''} />
+              <div><strong>สำเนารถตู้</strong></div>
+            </label>
+            <label class="doc-check-card">
+              <input type="checkbox" name="docIdCopy" ${docs.idCopy ? 'checked' : ''} />
+              <div><strong>สำเนาบัตรประชาชน / ใบขับขี่</strong></div>
+            </label>
+          </div>
+        </div>
+        <div class="field full">
           <label>หมายเหตุ</label>
           <input name="note" class="input" value="${escapeHtml(row.note)}" />
         </div>
@@ -1257,6 +1320,13 @@
     $('#editModalForm').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const vanCopy = fd.get('docVanCopy') === 'on';
+      const idCopy = fd.get('docIdCopy') === 'on';
+      let baseStatus = docs.baseStatus;
+      if (vanCopy && idCopy && baseStatus === 'รอรับเอกสาร') {
+        baseStatus = 'ตรวจรับแล้ว';
+      }
+      const docStatus = formatLeaderDocStatus(baseStatus, vanCopy, idCopy);
       try {
         const updated = await apiPost({
           action: 'adminUpdateLeader',
@@ -1271,6 +1341,7 @@
           pickupPoint: fd.get('pickupPoint'),
           reimburse: fd.get('reimburse'),
           amount: Number(fd.get('amount') || 0),
+          docStatus,
           note: fd.get('note')
         });
         state.adminData = updated;
@@ -1310,17 +1381,48 @@
   }
 
   async function updateLeaderDocStatus(id, docStatus) {
+    const row = state.adminData?.leaderBookings.find((r) => r.id === id);
+    const docs = row ? parseLeaderDocs(row) : { vanCopy: false, idCopy: false };
+    const fullStatus = formatLeaderDocStatus(docStatus, docs.vanCopy, docs.idCopy);
     try {
       const updated = await apiPost({
         action: 'adminUpdateLeader',
         pin: state.adminPin,
         id,
-        docStatus
+        docStatus: fullStatus
       });
       state.adminData = updated;
+      renderAdminLeaderTable();
       showToast(`อัปเดตสถานะเอกสารเป็น "${docStatus}" แล้ว`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
+    }
+  }
+
+  async function toggleLeaderDocCheckbox(id, field, checked) {
+    const row = state.adminData?.leaderBookings.find((r) => r.id === id);
+    if (!row) return;
+    const docs = parseLeaderDocs(row);
+    const vanCopy = field === 'van' ? checked : docs.vanCopy;
+    const idCopy = field === 'id' ? checked : docs.idCopy;
+    let baseStatus = docs.baseStatus;
+    if (vanCopy && idCopy && baseStatus === 'รอรับเอกสาร') {
+      baseStatus = 'ตรวจรับแล้ว';
+    }
+    const fullStatus = formatLeaderDocStatus(baseStatus, vanCopy, idCopy);
+    try {
+      const updated = await apiPost({
+        action: 'adminUpdateLeader',
+        pin: state.adminPin,
+        id,
+        docStatus: fullStatus
+      });
+      state.adminData = updated;
+      renderAdminLeaderTable();
+      showToast('บันทึกการตรวจรับเอกสารลง Google Sheets แล้ว', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+      renderAdminLeaderTable();
     }
   }
 
@@ -1521,6 +1623,16 @@
       const docSel = e.target.closest('[data-leader-doc]');
       if (docSel) {
         updateLeaderDocStatus(docSel.dataset.leaderDoc, docSel.value);
+        return;
+      }
+      const vanChk = e.target.closest('[data-leader-check-van]');
+      if (vanChk) {
+        toggleLeaderDocCheckbox(vanChk.dataset.leaderCheckVan, 'van', vanChk.checked);
+        return;
+      }
+      const idChk = e.target.closest('[data-leader-check-id]');
+      if (idChk) {
+        toggleLeaderDocCheckbox(idChk.dataset.leaderCheckId, 'id', idChk.checked);
       }
     });
 
@@ -1558,10 +1670,17 @@
       if (!state.adminData) return;
       downloadCsv(
         'รายงานผู้นำรถ_21-27ธค69.csv',
-        ['ID', 'ประเภทรถ', 'วันที่ไป', 'วันที่กลับ', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก', 'สถานะเอกสาร', 'หมายเหตุ'],
-        state.adminData.leaderBookings.map((r) => [
-          r.id, r.vanType, r.departDate, r.returnDate, r.fullName, r.phone, r.coordinator, r.pickupPoint, r.reimburse, r.amount, r.plaqueLevel, r.docStatus, r.note
-        ])
+        ['ID', 'ประเภทรถ', 'วันที่ไป', 'วันที่กลับ', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก', 'สำเนารถตู้', 'สำเนาบัตรประชาชน/ใบขับขี่', 'สถานะเอกสาร', 'หมายเหตุ'],
+        state.adminData.leaderBookings.map((r) => {
+          const docs = parseLeaderDocs(r);
+          return [
+            r.id, r.vanType, r.departDate, r.returnDate, r.fullName, r.phone, r.coordinator, r.pickupPoint,
+            r.reimburse, r.amount, r.plaqueLevel,
+            docs.vanCopy ? 'มีแล้ว' : 'ยังไม่มี',
+            docs.idCopy ? 'มีแล้ว' : 'ยังไม่มี',
+            docs.baseStatus, r.note
+          ];
+        })
       );
     });
 

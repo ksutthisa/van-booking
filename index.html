@@ -277,7 +277,7 @@
           <div class="doc-alert-box">
             <h3>📌 เอกสารและเงื่อนไขสำหรับการเบิกค่ารถผู้นำรถ</h3>
             <ul>
-              <li><strong>เอกสารที่ต้องนำมายื่นเบิก:</strong> <strong>สำเนาทะเบียนรถ</strong> + <strong>สำเนาบัตรประชาชน</strong></li>
+              <li><strong>เอกสารที่ต้องนำมายื่นเบิก:</strong> <strong>สำเนารถตู้ (สำเนาทะเบียนรถ)</strong> + <strong>สำเนาบัตรประชาชน / ใบขับขี่</strong></li>
               <li><strong>กรณีเบิกค่ารถ:</strong> เบิกได้ไม่เกิน <strong>3,000 บาท</strong> (ได้รับแผ่นจารึกระดับ 1,000)</li>
               <li><strong>กรณีไม่เบิกค่ารถ:</strong> ได้รับแผ่นจารึกระดับ 3,000</li>
             </ul>
@@ -348,7 +348,27 @@
               <div class="field full" id="reimburseAmountWrap">
                 <label for="lAmount">จำนวนเงินที่ต้องการเบิก (บาท) <span class="req">*</span></label>
                 <input id="lAmount" name="amount" type="number" min="1" max="3000" step="50" class="input" placeholder="กรอกจำนวนเงินไม่เกิน 3,000 บาท เช่น 2500 หรือ 3000" />
-                <span class="field-hint">⚠️ เบิกตามจริงได้สูงสุดไม่เกิน 3,000 บาท/คัน และอย่าลืมเตรียมสำเนาทะเบียนรถ + สำเนาบัตรประชาชน</span>
+                <span class="field-hint">⚠️ เบิกตามจริงได้สูงสุดไม่เกิน 3,000 บาท/คัน และกรุณาเตรียมเอกสารประกอบการเบิกด้านล่าง</span>
+
+                <div class="doc-checklist-box">
+                  <div class="doc-checklist-title">✅ ติ๊กยืนยันเอกสารประกอบการเบิก</div>
+                  <div class="doc-check-grid">
+                    <label class="doc-check-card">
+                      <input type="checkbox" id="lDocVanCopy" name="docVanCopy" />
+                      <div>
+                        <strong>สำเนารถตู้</strong>
+                        <span>สำเนาทะเบียนรถตู้ที่ใช้เดินทาง</span>
+                      </div>
+                    </label>
+                    <label class="doc-check-card">
+                      <input type="checkbox" id="lDocIdCopy" name="docIdCopy" />
+                      <div>
+                        <strong>สำเนาบัตรประชาชน / ใบขับขี่</strong>
+                        <span>สำเนาบัตรประชาชน หรือสำเนาใบขับขี่</span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <div class="field full">
@@ -557,6 +577,8 @@
                   <th>จุดออกรถ</th>
                   <th>การเบิก / จำนวนเงิน</th>
                   <th>สิทธิ์แผ่นจารึก</th>
+                  <th style="text-align: center;">สำเนารถตู้</th>
+                  <th style="text-align: center;">บัตร ปชช./ใบขับขี่</th>
                   <th>สถานะเอกสาร</th>
                   <th>จัดการ</th>
                 </tr>

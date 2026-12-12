@@ -457,7 +457,7 @@ function handleBookLeader(ss, payload) {
   }
 
   const plaqueLevel = reimburse === 'เบิก' ? 'แผ่นจารึกระดับ 1,000' : 'แผ่นจารึกระดับ 3,000';
-  const docStatus = reimburse === 'เบิก' ? 'รอรับเอกสาร' : 'ไม่ต้องเบิก';
+  const docStatus = cleanStr(payload.docStatus) || (reimburse === 'เบิก' ? 'รอรับเอกสาร' : 'ไม่ต้องเบิก');
 
   const sheet = ensureDbSheets(ss).leader;
   const allRows = readLeaderRows(ss);
