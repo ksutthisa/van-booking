@@ -405,7 +405,7 @@ function handleBookCentral(ss, payload) {
 
   sheet.appendRow([
     id, timestamp, departDate, returnDate, stayRange,
-    vanNo, seatNo, fullName, phone, coordinator, note, 'active'
+    vanNo, seatNo, fullName, "'" + phone, coordinator, note, 'active'
   ]);
 
   syncCentralDisplaySheet(ss, departDate);
@@ -466,7 +466,7 @@ function handleBookLeader(ss, payload) {
 
   sheet.appendRow([
     id, timestamp, vanType, departDate, returnDate,
-    fullName, phone, coordinator, pickupPoint, reimburse,
+    fullName, "'" + phone, coordinator, pickupPoint, reimburse,
     amount, plaqueLevel, docStatus, note, 'active'
   ]);
 
@@ -628,19 +628,29 @@ function syncCentralDisplaySheet(ss, day) {
   const headerRows = [];
 
   for (let v = 1; v <= totalVans; v++) {
+    const startNo = (v - 1) * CONFIG.SEATS_PER_VAN + 1;
+    const endNo = v * CONFIG.SEATS_PER_VAN;
     const vanPassengers = activeRows.slice((v - 1) * CONFIG.SEATS_PER_VAN, v * CONFIG.SEATS_PER_VAN);
     vanTitleRows.push(output.length + 1);
-    output.push(['', 'คันที่ ' + v + ' (' + vanPassengers.length + '/' + CONFIG.SEATS_PER_VAN + ' คน)', '', '', '']);
+    const statusLabel = vanPassengers.length >= CONFIG.SEATS_PER_VAN
+      ? 'เต็ม'
+      : ('ว่าง ' + (CONFIG.SEATS_PER_VAN - vanPassengers.length));
+    output.push([
+      '',
+      'คันที่ ' + v + ' (ลำดับที่ ' + startNo + '–' + endNo + ' • ' + vanPassengers.length + '/' + CONFIG.SEATS_PER_VAN + ' คน ' + statusLabel + ')',
+      '', '', ''
+    ]);
 
     headerRows.push(output.length + 1);
     output.push(['ลำดับที่', 'ชื่อ-สกุล', 'เบอร์โทร', 'พักค้าง', 'ผู้ประสานงาน']);
 
     for (let s = 1; s <= CONFIG.SEATS_PER_VAN; s++) {
+      const globalNo = startNo + s - 1;
       const p = vanPassengers[s - 1];
       if (p) {
-        output.push([s, p.fullName, p.phone, p.stayRange, p.coordinator]);
+        output.push([globalNo, p.fullName, p.phone ? ("'" + p.phone.replace(/^'+/, '')) : '', p.stayRange, p.coordinator]);
       } else {
-        output.push([s, '', '', '', '']);
+        output.push([globalNo, '', '', '', '']);
       }
     }
     output.push(['', '', '', '', '']);

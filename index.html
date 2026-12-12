@@ -477,6 +477,24 @@
               <tfoot id="adminDailyFoot"></tfoot>
             </table>
           </div>
+
+          <!-- Daily Van Manifest (แสดงรายชื่อแยกคัน 1-10 คันที่ 1, 11-20 คันที่ 2 ทันทีในหน้ารายงาน) -->
+          <div class="manifest-section">
+            <div class="section-header" style="margin-bottom: 14px;">
+              <div>
+                <div class="section-eyebrow">รายชื่อจัดรถแยกคันประจำวัน</div>
+                <h3 style="font-size: 1.18rem; color: var(--maroon);">ลำดับที่ 1–10 คันที่ 1 • ลำดับที่ 11–20 คันที่ 2 (พร้อมรายชื่อ)</h3>
+              </div>
+              <div class="filter-row" style="margin-bottom: 0;">
+                <select id="manifestDirection" class="input" style="font-weight: 600;">
+                  <option value="depart">🟢 ขาไป (วันเดินทางไป)</option>
+                  <option value="return">🔵 ขากลับ (วันเดินทางกลับ)</option>
+                </select>
+                <select id="manifestDay" class="input"></select>
+              </div>
+            </div>
+            <div id="dailyManifestContainer" class="manifest-grid"></div>
+          </div>
         </div>
 
         <!-- Tab 2: Central Passengers (Depart / Return Roster) -->
