@@ -322,6 +322,22 @@
     return CFG.DAYS.find((d) => d.day === Number(day)) || CFG.DAYS[0];
   }
 
+  function formatVanBreakdown(count) {
+    const n = Number(count || 0);
+    const cap = CFG.SEATS_PER_VAN;
+    if (n <= 0) return 'ยังไม่มีผู้ลงชื่อ';
+    if (n < cap) return `คันที่ 1 มีแล้ว ${n} คน (ว่าง ${cap - n})`;
+    const fullVans = Math.floor(n / cap);
+    const rem = n % cap;
+    if (rem === 0) return `${fullVans} คันเต็ม (${n} คน)`;
+    return `${fullVans} คันเต็ม + คันที่ ${fullVans + 1} มีแล้ว ${rem} คน`;
+  }
+
+  function calcVansCount(count) {
+    const n = Number(count || 0);
+    return n <= 0 ? 0 : Math.ceil(n / CFG.SEATS_PER_VAN);
+  }
+
   function getDaySummary(day) {
     if (!state.publicSummary) {
       return {
@@ -421,11 +437,7 @@
       const usedInVan = ds.centralCount % CFG.SEATS_PER_VAN;
       const displayUsed = ds.centralCount > 0 && usedInVan === 0 ? CFG.SEATS_PER_VAN : usedInVan;
       const pct = Math.min(100, Math.round((displayUsed / CFG.SEATS_PER_VAN) * 100));
-      const statusText = ds.centralCount === 0
-        ? `ยังไม่มีผู้ลงชื่อ (ว่าง 10 ที่นั่ง)`
-        : (usedInVan === 0
-          ? `คันที่ ${ds.vansCount} เต็ม 10/10 • เปิดรับคันที่ ${ds.nextVanNo}`
-          : `คันที่ ${ds.nextVanNo}: ${usedInVan}/10 คน • ว่าง ${ds.seatsLeftInCurrentVan}`);
+      const statusText = formatVanBreakdown(ds.centralCount);
 
       return `
         <article class="day-card">
@@ -746,9 +758,20 @@
     const data = state.adminData;
     if (!data) return;
 
-    const { summary, budget } = data;
-    $('#kpiCentralPassengers').textContent = `${summary.totalCentralPassengers} คน`;
-    $('#kpiCentralVans').textContent = `${summary.totalCentralVans} คัน`;
+    const { summary, budget, centralBookings } = data;
+    const totalDepartVans = CFG.DAYS.reduce((sum, meta) => {
+      const cnt = centralBookings.filter((r) => Number(r.departDate) === meta.day).length;
+      return sum + calcVansCount(cnt);
+    }, 0);
+    const totalReturnVans = CFG.DAYS.reduce((sum, meta) => {
+      const cnt = centralBookings.filter((r) => Number(r.returnDate) === meta.day).length;
+      return sum + calcVansCount(cnt);
+    }, 0);
+
+    $('#kpiCentralPassengers').textContent = `${centralBookings.length} คน`;
+    $('#kpiCentralVans').textContent = `ไป ${totalDepartVans} / กลับ ${totalReturnVans} คัน`;
+    const subEl = $('#kpiCentralVansSub');
+    if (subEl) subEl.textContent = `ขาไป ${totalDepartVans} คัน • ขากลับ ${totalReturnVans} คัน (คันละ ${CFG.SEATS_PER_VAN} คน)`;
     $('#kpiLeaderVans').textContent = `${summary.totalLeaderVans} คัน`;
     $('#kpiLeaderBreakdown').textContent = `เบิก ${budget.reimburseCount} คัน • ไม่เบิก ${budget.nonReimburseCount} คัน`;
     $('#kpiReimburseTotal').textContent = `${Number(budget.totalLeaderReimburse).toLocaleString()} บ.`;
@@ -760,67 +783,141 @@
     renderAdminLeaderTable();
   }
 
-  function renderAdminDailyTable() {
+  function buildAdminDailyRows() {
     const data = state.adminData;
+    return CFG.DAYS.map((meta) => {
+      const departCount = data.centralBookings.filter((r) => Number(r.departDate) === meta.day).length;
+      const departVans = calcVansCount(departCount);
+      const departBreakdown = formatVanBreakdown(departCount);
+
+      const returnCount = data.centralBookings.filter((r) => Number(r.returnDate) === meta.day).length;
+      const returnVans = calcVansCount(returnCount);
+      const returnBreakdown = formatVanBreakdown(returnCount);
+
+      const leadersDepart = data.leaderBookings.filter((l) => Number(l.departDate) === meta.day);
+      const leadersReturn = data.leaderBookings.filter((l) => Number(l.returnDate) === meta.day);
+      const dayReimburse = leadersDepart.reduce((s, l) => s + (l.reimburse === 'เบิก' ? Number(l.amount || 0) : 0), 0);
+
+      return {
+        meta,
+        departCount,
+        departVans,
+        departBreakdown,
+        returnCount,
+        returnVans,
+        returnBreakdown,
+        leadersDepartCount: leadersDepart.length,
+        leadersReturnCount: leadersReturn.length,
+        dayReimburse
+      };
+    });
+  }
+
+  function renderAdminDailyTable() {
+    const rows = buildAdminDailyRows();
     const tbody = $('#adminDailyBody');
     const tfoot = $('#adminDailyFoot');
 
-    let sumCentral = 0;
-    let sumVans = 0;
-    let sumLeaders = 0;
+    let sumDepart = 0;
+    let sumDepartVans = 0;
+    let sumReturn = 0;
+    let sumReturnVans = 0;
+    let sumLeadersDepart = 0;
+    let sumLeadersReturn = 0;
     let sumReimburse = 0;
 
-    tbody.innerHTML = CFG.DAYS.map((meta) => {
-      const ds = data.summary.days.find((d) => d.day === meta.day);
-      const dayLeaders = data.leaderBookings.filter((l) => Number(l.departDate) === meta.day);
-      const dayReimburse = dayLeaders.reduce((s, l) => s + (l.reimburse === 'เบิก' ? Number(l.amount || 0) : 0), 0);
+    tbody.innerHTML = rows.map((r) => {
+      sumDepart += r.departCount;
+      sumDepartVans += r.departVans;
+      sumReturn += r.returnCount;
+      sumReturnVans += r.returnVans;
+      sumLeadersDepart += r.leadersDepartCount;
+      sumLeadersReturn += r.leadersReturnCount;
+      sumReimburse += r.dayReimburse;
 
-      sumCentral += ds.centralCount;
-      sumVans += ds.vansCount;
-      sumLeaders += dayLeaders.length;
-      sumReimburse += dayReimburse;
-
-      const vanBadges = ds.vansCount === 0
-        ? '<span class="badge badge-gray">0 คัน</span>'
-        : `<span class="badge badge-maroon">${ds.vansCount} คัน</span>`;
+      const departBadge = r.departVans > 0
+        ? `<span class="badge badge-maroon" style="margin-bottom: 4px;">จัดรถ ${r.departVans} คัน</span><br />`
+        : '';
+      const returnBadge = r.returnVans > 0
+        ? `<span class="badge badge-blue" style="margin-bottom: 4px;">จัดรถ ${r.returnVans} คัน</span><br />`
+        : '';
 
       return `
         <tr>
-          <td><strong>${meta.dateLabel}</strong><br /><span class="field-hint">${meta.weekday}</span></td>
-          <td>${escapeHtml(meta.ceremony)}</td>
-          <td>${escapeHtml(meta.departureTime)}</td>
-          <td><strong>${ds.centralCount}</strong> คน</td>
-          <td>${vanBadges}</td>
-          <td>${ds.centralCount === 0 ? 'ว่าง 10 ที่นั่ง' : `คันที่ ${ds.nextVanNo} ว่าง ${ds.seatsLeftInCurrentVan} ที่นั่ง`}</td>
-          <td>${dayLeaders.length} คัน</td>
-          <td>${dayReimburse > 0 ? dayReimburse.toLocaleString() + ' บ.' : '–'}</td>
           <td>
-            <button type="button" class="btn btn-outline btn-sm" data-jump-central-day="${meta.day}">ดูรายชื่อ</button>
+            <strong>${r.meta.dateLabel}</strong> <span class="field-hint">(${r.meta.weekday})</span><br />
+            <span class="field-hint">🕒 ออก ${escapeHtml(r.meta.departureTime)}</span>
           </td>
+          <td><span class="dispatch-count depart">${r.departCount} คน</span></td>
+          <td class="dispatch-detail">${departBadge}${escapeHtml(r.departBreakdown)}</td>
+          <td>
+            <button type="button" class="btn btn-outline btn-sm" data-jump-central-day="${r.meta.day}" data-jump-direction="depart">ขาไป</button>
+          </td>
+          <td><span class="dispatch-count return">${r.returnCount} คน</span></td>
+          <td class="dispatch-detail">${returnBadge}${escapeHtml(r.returnBreakdown)}</td>
+          <td>
+            <button type="button" class="btn btn-outline btn-sm" data-jump-central-day="${r.meta.day}" data-jump-direction="return">ขากลับ</button>
+          </td>
+          <td style="white-space: nowrap;">ไป <strong>${r.leadersDepartCount}</strong> / กลับ <strong>${r.leadersReturnCount}</strong></td>
+          <td style="white-space: nowrap;">${r.dayReimburse > 0 ? r.dayReimburse.toLocaleString() + ' บ.' : '–'}</td>
         </tr>
       `;
     }).join('');
 
     tfoot.innerHTML = `
       <tr>
-        <td colspan="3">รวมทั้งหมด (21–27 ธ.ค. 2569)</td>
-        <td>${sumCentral} คน</td>
-        <td>${sumVans} คัน</td>
-        <td>–</td>
-        <td>${sumLeaders} คัน</td>
-        <td>${sumReimburse.toLocaleString()} บ.</td>
+        <td>รวมตลอด 7 วัน</td>
+        <td>${sumDepart} คน</td>
+        <td>รวมจัดรถขาไป ${sumDepartVans} คัน</td>
         <td></td>
+        <td>${sumReturn} คน</td>
+        <td>รวมจัดรถขากลับ ${sumReturnVans} คัน</td>
+        <td></td>
+        <td>ไป ${sumLeadersDepart} / กลับ ${sumLeadersReturn}</td>
+        <td>${sumReimburse.toLocaleString()} บ.</td>
       </tr>
     `;
   }
 
-  function renderAdminCentralTable() {
+  function getAdminCentralRoster() {
     const data = state.adminData;
+    const direction = $('#filterCentralDirection')?.value || 'depart';
     const dayFilter = $('#filterCentralDay').value;
     const q = ($('#filterCentralSearch').value || '').trim().toLowerCase();
 
-    const filtered = data.centralBookings.filter((r) => {
-      if (dayFilter !== 'all' && Number(r.departDate) !== Number(dayFilter)) return false;
+    // Assign van/seat per direction across all active bookings first so van numbers reflect real full busloads
+    const byDay = {};
+    data.centralBookings.forEach((r) => {
+      const targetDay = direction === 'return' ? Number(r.returnDate) : Number(r.departDate);
+      if (!byDay[targetDay]) byDay[targetDay] = [];
+      byDay[targetDay].push(r);
+    });
+
+    const enriched = [];
+    Object.keys(byDay).sort((a, b) => Number(a) - Number(b)).forEach((dayKey) => {
+      const dayNum = Number(dayKey);
+      const list = byDay[dayKey].slice();
+      if (direction === 'depart') {
+        list.sort((a, b) => (a.vanNo - b.vanNo) || (a.seatNo - b.seatNo));
+      } else {
+        list.sort((a, b) => (a.departDate - b.departDate) || (a.vanNo - b.vanNo) || (a.seatNo - b.seatNo));
+      }
+
+      list.forEach((r, idx) => {
+        const assignedVan = direction === 'depart' ? r.vanNo : (Math.floor(idx / CFG.SEATS_PER_VAN) + 1);
+        const assignedSeat = direction === 'depart' ? r.seatNo : ((idx % CFG.SEATS_PER_VAN) + 1);
+        enriched.push({
+          ...r,
+          targetDay: dayNum,
+          assignedVan,
+          assignedSeat,
+          totalInDay: list.length
+        });
+      });
+    });
+
+    const filtered = enriched.filter((r) => {
+      if (dayFilter !== 'all' && r.targetDay !== Number(dayFilter)) return false;
       if (q) {
         const hay = `${r.fullName} ${r.phone} ${r.coordinator} ${r.note} ${r.id}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -828,8 +925,35 @@
       return true;
     });
 
-    // Sort by departDate, vanNo, seatNo
-    filtered.sort((a, b) => (a.departDate - b.departDate) || (a.vanNo - b.vanNo) || (a.seatNo - b.seatNo));
+    return { direction, dayFilter, enriched, filtered };
+  }
+
+  function renderAdminCentralTable() {
+    const { direction, dayFilter, enriched, filtered } = getAdminCentralRoster();
+    const isReturn = direction === 'return';
+    const dirLabel = isReturn ? '🔵 ขากลับ (วันเดินทางกลับ)' : '🟢 ขาไป (วันเดินทางไป)';
+
+    const summaryBar = $('#centralRosterSummary');
+    if (summaryBar) {
+      if (dayFilter !== 'all') {
+        const meta = getDayMeta(dayFilter);
+        const dayTotal = enriched.filter((r) => r.targetDay === Number(dayFilter)).length;
+        const vans = calcVansCount(dayTotal);
+        summaryBar.innerHTML = `
+          <span>${dirLabel} • วันที่ <strong>${meta.dateLabel}</strong>: รวม <strong>${dayTotal} คน</strong> → <strong>${escapeHtml(formatVanBreakdown(dayTotal))}</strong></span>
+          <span class="badge ${isReturn ? 'badge-blue' : 'badge-maroon'}">ต้องจัดรถ ${vans} คัน</span>
+        `;
+      } else {
+        const totalVans = CFG.DAYS.reduce((sum, d) => {
+          const cnt = enriched.filter((r) => r.targetDay === d.day).length;
+          return sum + calcVansCount(cnt);
+        }, 0);
+        summaryBar.innerHTML = `
+          <span>${dirLabel} • รวมทุกวัน (21–27 ธ.ค.): <strong>${enriched.length} คน</strong> (กำลังแสดง ${filtered.length} รายการ)</span>
+          <span class="badge ${isReturn ? 'badge-blue' : 'badge-maroon'}">รวมจัดรถ ${totalVans} คัน</span>
+        `;
+      }
+    }
 
     const tbody = $('#adminCentralBody');
     if (filtered.length === 0) {
@@ -840,21 +964,26 @@
     let html = '';
     let lastGroupKey = '';
     filtered.forEach((r) => {
-      const groupKey = `${r.departDate}-${r.vanNo}`;
+      const groupKey = `${r.targetDay}-${r.assignedVan}`;
       if (groupKey !== lastGroupKey) {
         lastGroupKey = groupKey;
-        const meta = getDayMeta(r.departDate);
-        const countInVan = data.centralBookings.filter((x) => x.departDate === r.departDate && x.vanNo === r.vanNo).length;
+        const meta = getDayMeta(r.targetDay);
+        const countInVan = enriched.filter((x) => x.targetDay === r.targetDay && x.assignedVan === r.assignedVan).length;
+        const fullTag = countInVan >= CFG.SEATS_PER_VAN ? 'เต็ม' : `ว่าง ${CFG.SEATS_PER_VAN - countInVan}`;
         html += `
-          <tr class="van-group-header">
-            <td colspan="7">🚐 วันที่ ${meta.dateLabel} • คันที่ ${r.vanNo} (${countInVan}/${CFG.SEATS_PER_VAN} คน) • ออกเวลา ${escapeHtml(meta.departureTime)}</td>
+          <tr class="van-group-header ${isReturn ? 'return-group' : ''}">
+            <td colspan="7">
+              ${isReturn ? '🔵 ขากลับ' : '🚐 ขาไป'} วันที่ ${meta.dateLabel} •
+              คันที่ ${r.assignedVan} (${countInVan}/${CFG.SEATS_PER_VAN} คน • ${fullTag}) •
+              สรุปวันนี้: ${r.totalInDay} คน (${escapeHtml(formatVanBreakdown(r.totalInDay))})
+            </td>
           </tr>
         `;
       }
 
       html += `
         <tr>
-          <td><span class="badge badge-gold">คัน ${r.vanNo} • #${r.seatNo}</span></td>
+          <td><span class="badge ${isReturn ? 'badge-blue' : 'badge-gold'}">คัน ${r.assignedVan} • #${r.assignedSeat}</span></td>
           <td>${r.departDate}–${r.returnDate} ธ.ค.<br /><span class="field-hint">${escapeHtml(r.stayRange)}</span></td>
           <td><strong>${escapeHtml(r.fullName)}</strong><br /><span class="field-hint">${escapeHtml(r.id)}</span></td>
           <td>${escapeHtml(r.phone || '–')}</td>
@@ -1221,6 +1350,10 @@
 
       const jumpDayBtn = e.target.closest('[data-jump-central-day]');
       if (jumpDayBtn) {
+        const dirSel = $('#filterCentralDirection');
+        if (dirSel && jumpDayBtn.dataset.jumpDirection) {
+          dirSel.value = jumpDayBtn.dataset.jumpDirection;
+        }
         $('#filterCentralDay').value = jumpDayBtn.dataset.jumpCentralDay;
         switchAdminTab('central');
         renderAdminCentralTable();
@@ -1317,6 +1450,7 @@
     });
 
     // Admin filters & inline doc status change
+    $('#filterCentralDirection').addEventListener('change', renderAdminCentralTable);
     $('#filterCentralDay').addEventListener('change', renderAdminCentralTable);
     $('#filterCentralSearch').addEventListener('input', renderAdminCentralTable);
     $('#filterLeaderDay').addEventListener('change', renderAdminLeaderTable);
@@ -1331,13 +1465,31 @@
     });
 
     // Export CSV buttons
+    $('#btnExportDailyCsv').addEventListener('click', () => {
+      if (!state.adminData) return;
+      const rows = buildAdminDailyRows();
+      downloadCsv(
+        'สรุปยอดรถรายวัน_แยกไปกลับ_21-27ธค69.csv',
+        ['วันที่', 'วัน', 'เวลารถออก', 'ขาไป (คน)', 'จำนวนคันไป', 'สรุปจัดรถขาไป', 'ขากลับ (คน)', 'จำนวนคันกลับ', 'สรุปจัดรถขากลับ', 'ผู้นำรถไป (คัน)', 'ผู้นำรถกลับ (คัน)', 'ยอดเบิกผู้นำรถ (บาท)'],
+        rows.map((r) => [
+          r.meta.dateLabel, r.meta.weekday, r.meta.departureTime,
+          r.departCount, r.departVans, r.departBreakdown,
+          r.returnCount, r.returnVans, r.returnBreakdown,
+          r.leadersDepartCount, r.leadersReturnCount, r.dayReimburse
+        ])
+      );
+    });
+
     $('#btnExportCentralCsv').addEventListener('click', () => {
       if (!state.adminData) return;
+      const { direction, filtered } = getAdminCentralRoster();
+      const dirText = direction === 'return' ? 'ขากลับ' : 'ขาไป';
       downloadCsv(
-        'รายงานรถส่วนกลาง_21-27ธค69.csv',
-        ['ID', 'วันที่ไป', 'วันที่กลับ', 'พักค้าง', 'คันที่', 'ที่นั่งที่', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'หมายเหตุ'],
-        state.adminData.centralBookings.map((r) => [
-          r.id, r.departDate, r.returnDate, r.stayRange, r.vanNo, r.seatNo, r.fullName, r.phone, r.coordinator, r.note
+        `รายชื่อรถส่วนกลาง_${dirText}_21-27ธค69.csv`,
+        ['ทิศทาง', 'วันที่ขึ้นรถ', 'คันที่', 'ที่นั่งที่', 'ID', 'วันที่ไป', 'วันที่กลับ', 'พักค้าง', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'หมายเหตุ'],
+        filtered.map((r) => [
+          dirText, `${r.targetDay} ธ.ค. 69`, r.assignedVan, r.assignedSeat,
+          r.id, r.departDate, r.returnDate, r.stayRange, r.fullName, r.phone, r.coordinator, r.note
         ])
       );
     });

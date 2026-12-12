@@ -312,7 +312,13 @@ function buildPublicSummary(ss) {
     const currentVan = Math.floor(count / CONFIG.SEATS_PER_VAN) + 1;
     const seatsUsedInCurrentVan = count % CONFIG.SEATS_PER_VAN;
     const seatsLeftInCurrentVan = CONFIG.SEATS_PER_VAN - seatsUsedInCurrentVan;
+
+    const returnCentral = central.filter(function (r) { return r.returnDate === day; });
+    const returnCount = returnCentral.length;
+    const returnVansCount = returnCount === 0 ? 0 : Math.ceil(returnCount / CONFIG.SEATS_PER_VAN);
+
     const dayLeaders = leaders.filter(function (r) { return r.departDate === day; });
+    const dayLeadersReturn = leaders.filter(function (r) { return r.returnDate === day; });
 
     return {
       day: day,
@@ -322,7 +328,10 @@ function buildPublicSummary(ss) {
       nextVanNo: currentVan,
       nextSeatNo: seatsUsedInCurrentVan + 1,
       seatsLeftInCurrentVan: seatsLeftInCurrentVan,
-      leaderCount: dayLeaders.length
+      returnCount: returnCount,
+      returnVansCount: returnVansCount,
+      leaderCount: dayLeaders.length,
+      leaderReturnCount: dayLeadersReturn.length
     };
   });
 

@@ -419,7 +419,7 @@
           <div class="kpi-card">
             <div class="kpi-label">จำนวนรถส่วนกลางที่ต้องจัด</div>
             <div class="kpi-value" id="kpiCentralVans">0 คัน</div>
-            <div class="kpi-sub">คำนวณอัตโนมัติคันละ 10 คน</div>
+            <div class="kpi-sub" id="kpiCentralVansSub">ขาไป 0 คัน • ขากลับ 0 คัน</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">รถผู้นำรถลงทะเบียนแล้ว</div>
@@ -436,27 +436,41 @@
         <!-- Admin Tabs -->
         <div class="admin-toolbar">
           <div class="tab-bar" role="tablist">
-            <button type="button" class="tab-btn active" data-admin-tab="daily">📅 สรุปรายวัน (7 วัน)</button>
-            <button type="button" class="tab-btn" data-admin-tab="central">🚐 รายชื่อรถส่วนกลาง</button>
+            <button type="button" class="tab-btn active" data-admin-tab="daily">📅 สรุปรายวัน (แยกไป / กลับ)</button>
+            <button type="button" class="tab-btn" data-admin-tab="central">🚐 รายชื่อขึ้นรถ (ไป / กลับ)</button>
             <button type="button" class="tab-btn" data-admin-tab="leader">📋 รายการผู้นำรถ &amp; เบิกจ่าย</button>
           </div>
         </div>
 
-        <!-- Tab 1: Daily Summary -->
+        <!-- Tab 1: Daily Summary (Depart vs Return) -->
         <div id="admin-tab-daily" class="admin-tab-panel">
+          <div class="filter-row" style="justify-content: space-between;">
+            <div class="dispatch-legend">
+              <span class="badge badge-maroon">🟢 ขาไป = นับตามวันที่เดินทางไป</span>
+              <span class="badge badge-blue">🔵 ขากลับ = นับตามวันที่เดินทางกลับ</span>
+              <span class="badge badge-gold">🚐 คิดอัตโนมัติ คันละ 10 คน</span>
+            </div>
+            <button type="button" id="btnExportDailyCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV สรุปรายวัน (ไป/กลับ)</button>
+          </div>
+
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>วันที่</th>
-                  <th>กำหนดการหลัก</th>
-                  <th>เวลารถออก</th>
-                  <th>รถส่วนกลาง (คน)</th>
-                  <th>จำนวนรถที่ต้องจัด</th>
-                  <th>ที่นั่งว่างคันล่าสุด</th>
-                  <th>ผู้นำรถ (คัน)</th>
-                  <th>ยอดเบิกผู้นำรถ (บาท)</th>
-                  <th>จัดการ</th>
+                  <th rowspan="2">วันที่ / เวลารถออก</th>
+                  <th colspan="3" class="th-depart" style="text-align: center;">🚐 รถส่วนกลาง — ขาไป (วันเดินทางไป)</th>
+                  <th colspan="3" class="th-return" style="text-align: center;">🔄 รถส่วนกลาง — ขากลับ (วันเดินทางกลับ)</th>
+                  <th colspan="2" class="th-leader" style="text-align: center;">📋 ผู้นำรถ</th>
+                </tr>
+                <tr>
+                  <th class="th-depart">ยอดขึ้นรถ</th>
+                  <th class="th-depart">สรุปจัดรถขาไป (คันละ 10 คน)</th>
+                  <th class="th-depart">รายชื่อ</th>
+                  <th class="th-return">ยอดขึ้นรถ</th>
+                  <th class="th-return">สรุปจัดรถขากลับ (คันละ 10 คน)</th>
+                  <th class="th-return">รายชื่อ</th>
+                  <th class="th-leader">ไป / กลับ</th>
+                  <th class="th-leader">ยอดเบิก</th>
                 </tr>
               </thead>
               <tbody id="adminDailyBody"></tbody>
@@ -465,15 +479,21 @@
           </div>
         </div>
 
-        <!-- Tab 2: Central Passengers -->
+        <!-- Tab 2: Central Passengers (Depart / Return Roster) -->
         <div id="admin-tab-central" class="admin-tab-panel hidden">
           <div class="filter-row">
+            <select id="filterCentralDirection" class="input" style="font-weight: 600;">
+              <option value="depart">🟢 ดูรายชื่อขาไป (แยกคันตามวันที่ไป)</option>
+              <option value="return">🔵 ดูรายชื่อขากลับ (แยกคันตามวันที่กลับ)</option>
+            </select>
             <select id="filterCentralDay" class="input">
               <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
             </select>
             <input id="filterCentralSearch" type="search" class="input" placeholder="ค้นหาชื่อ, เบอร์โทร, ผู้ประสานงาน..." style="min-width: 240px;" />
-            <button type="button" id="btnExportCentralCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV รถส่วนกลาง</button>
+            <button type="button" id="btnExportCentralCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV รายชื่อนี้</button>
           </div>
+
+          <div id="centralRosterSummary" class="roster-summary-bar"></div>
 
           <div class="table-wrap">
             <table class="data-table">
