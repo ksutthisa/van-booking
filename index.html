@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>จองรถตู้ งานสมโภชองค์พระประธาน 21–27 ธันวาคม พ.ศ. 2569</title>
+  <meta name="description" content="ระบบลงชื่อรถตู้ส่วนกลางและลงทะเบียนผู้นำรถ งานพิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร 21–27 ธันวาคม พ.ศ. 2569 ณ ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Connection Mode Banner -->
+  <div id="modeBanner" class="mode-banner hidden">
+    <span>🟡 <strong>โหมดทดสอบ (Local Preview):</strong> แสดงข้อมูลตั้งต้นจาก Google Sheets จริง (บันทึกไว้ในเบราว์เซอร์ชั่วคราว) — เมื่อนำลิงก์ Apps Script ใส่ใน <code>config.js</code> ระบบจะบันทึกลง Google Sheets อัตโนมัติ</span>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a class="brand" data-nav="home">
+        <div class="brand-mark" aria-hidden="true">🪷</div>
+        <div class="brand-text">
+          <h1>สมโภชองค์พระประธาน 21–27 ธ.ค. 69</h1>
+          <span>ระบบจองรถตู้ • ศูนย์พุทธศาสตร์ศึกษา DCI อยุธยา</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="เมนูหลัก">
+        <button type="button" class="nav-btn active" data-nav="home">หน้าแรก</button>
+        <button type="button" class="nav-btn" data-nav="central">ลงชื่อรถส่วนกลาง</button>
+        <button type="button" class="nav-btn" data-nav="leader">ผู้นำรถ</button>
+        <button type="button" class="nav-btn admin-pill" data-nav="admin">🔐 ผู้ดูแล (Admin)</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- =====================================================
+         VIEW 1: หน้าแรก (HOME)
+         ===================================================== -->
+    <section id="view-home" class="view active">
+      <!-- Hero Event Card -->
+      <div class="hero-card">
+        <div class="hero-content">
+          <div class="hero-badge">✨ ระบบลงชื่อเดินทางร่วมงานบุญ</div>
+          <h2 class="hero-title">พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</h2>
+          <div class="hero-dates">ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</div>
+          <p class="hero-venue">ประดิษฐาน ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา</p>
+
+          <div class="hero-stats">
+            <div class="stat-pill">
+              <span class="stat-label">รถส่วนกลางลงชื่อแล้ว</span>
+              <span class="stat-val" id="heroCentralCount">–</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">รถส่วนกลางที่ต้องจัด</span>
+              <span class="stat-val" id="heroCentralVans">–</span>
+            </div>
+            <div class="stat-pill">
+              <span class="stat-label">รถผู้นำรถทั้งหมด</span>
+              <span class="stat-val" id="heroLeaderCount">–</span>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <a href="#travel-choice" class="btn btn-primary">🚐 เลือกการเดินทาง</a>
+            <a href="#daily-schedules" class="btn btn-outline">📅 ดูกำหนดการทั้ง 7 วัน</a>
+          </div>
+        </div>
+
+        <div class="hero-media">
+          <div class="hero-poster-wrap" data-lightbox="Picture/card1.jpg" data-caption="พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร (21–27 ธันวาคม พ.ศ. 2569)">
+            <img src="Picture/card1.jpg" alt="โปสเตอร์งานพิธีสมโภชองค์พระประธาน 21-27 ธันวาคม 2569" />
+            <span class="zoom-hint">🔍 คลิกดูภาพเต็ม</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- เลือกการเดินทาง (2 รูปแบบหลัก) -->
+      <div id="travel-choice" class="section-block">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">STEP 1 • เลือกการเดินทาง</div>
+            <h2 class="section-title">เลือกประเภทการเดินทางของท่าน</h2>
+            <p class="section-sub">เลือกเดินทางด้วยรถตู้ส่วนกลาง (ออกจากหอฉัน) หรือลงทะเบียนสำหรับผู้นำรถ</p>
+          </div>
+        </div>
+
+        <div class="travel-grid">
+          <!-- Option 1: รถส่วนกลาง -->
+          <div class="travel-card central">
+            <div>
+              <div class="travel-card-head">
+                <div class="travel-icon" aria-hidden="true">🚐</div>
+                <div>
+                  <h3>ลงชื่อขึ้นรถส่วนกลาง</h3>
+                  <p>สำหรับสาธุชนที่เดินทางกับรถตู้ส่วนกลาง ออกจากหอฉัน</p>
+                </div>
+              </div>
+              <ul class="bullet-list">
+                <li>✅ เลือกวันที่เดินทางไปได้ตั้งแต่ <strong>21 – 27 ธันวาคม 2569</strong></li>
+                <li>✅ จัดสรรที่นั่งอัตโนมัติ <strong>คันละ 10 คน</strong> (ครบ 10 คน ตัดขึ้นคันที่ 2 ทันที)</li>
+                <li>✅ ระบุวันที่เดินทางไป–กลับ หรือแจ้งพักค้างได้ในฟอร์มเดียว</li>
+              </ul>
+            </div>
+
+            <div class="quick-select-box">
+              <label for="homeDateSelect">เลือกวันที่ต้องการเดินทางไป (21–27 ธ.ค. 2569)</label>
+              <div class="quick-select-row">
+                <select id="homeDateSelect" class="input"></select>
+                <button type="button" id="btnGoCentral" class="btn btn-primary">ไปหน้าฟอร์มลงชื่อ →</button>
+              </div>
+              <div id="homeDateLiveHint" class="live-day-hint"></div>
+            </div>
+          </div>
+
+          <!-- Option 2: ผู้นำรถ -->
+          <div class="travel-card leader">
+            <div>
+              <div class="travel-card-head">
+                <div class="travel-icon" aria-hidden="true">📋</div>
+                <div>
+                  <h3>ลงทะเบียนผู้นำรถ</h3>
+                  <p>สำหรับผู้นำรถที่จัดรถตู้พาสาธุชนมาร่วมงานจากจุดต่างๆ</p>
+                </div>
+              </div>
+              <ul class="bullet-list">
+                <li>📄 <strong>เอกสารประกอบการเบิก:</strong> สำเนาทะเบียนรถ + สำเนาบัตรประชาชน</li>
+                <li>💰 เบิกค่ารถได้ไม่เกิน <strong>3,000 บาท</strong> (ได้รับแผ่นจารึกระดับ 1,000)</li>
+                <li>🙏 กรณี<strong>ไม่เบิกค่ารถ</strong> ได้รับแผ่นจารึกระดับ 3,000</li>
+                <li>📍 ระบุจุดออกรถ ประเภทรถ วันที่ไป–กลับ และจำนวนเงินที่เบิกได้</li>
+              </ul>
+            </div>
+
+            <div style="margin-top: 12px;">
+              <button type="button" id="btnGoLeader" class="btn btn-gold btn-full">ไปหน้าลงทะเบียนผู้นำรถ →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- การ์ดรายละเอียดเงื่อนไขการจัดรถตู้ (1.png) -->
+      <div class="section-block">
+        <div class="info-strip">
+          <div class="info-strip-img" data-lightbox="Picture/1.png" data-caption="รายละเอียดและเงื่อนไขการจัดรถตู้ งานสมโภชพระประธาน 21–27 ธันวาคม 2569">
+            <img src="Picture/1.png" alt="รายละเอียดการจัดรถตู้ 21-27 ธันวาคม 2569" loading="lazy" />
+            <span class="zoom-hint">🔍 ขยายดูเงื่อนไข</span>
+          </div>
+          <div>
+            <div class="section-eyebrow">เงื่อนไขและข้อมูลการติดต่อ</div>
+            <h2 class="section-title">การจัดรถตู้มางานสมโภชพระประธาน</h2>
+            <p class="section-sub">กรุณาตรวจสอบเงื่อนไขการเบิกค่ารถและเวลารถส่วนกลางออกในแต่ละวันก่อนลงทะเบียน</p>
+
+            <div class="rule-boxes">
+              <div class="rule-box">
+                <h4>1. รถส่วนกลาง (ออกจากหอฉัน)</h4>
+                <p>มีรถออกทุกวันตามกำหนดการพิธี (วันปกติ 07.30–16.30 น. / วันที่ 21 และ 25 ออก 14.00 น. / วันที่ 26 ออก 12.30 น.) ตัดรอบอัตโนมัติคันละ 10 คน</p>
+              </div>
+              <div class="rule-box">
+                <h4>2. ผู้นำรถ &amp; การเบิกค่ารถ</h4>
+                <p>เบิกได้ไม่เกิน 3,000 บาท/คัน (รับแผ่นจารึกระดับ 1,000) หรือไม่เบิกค่ารถ (รับแผ่นจารึกระดับ 3,000) พร้อมนำสำเนาทะเบียนรถ + สำเนาบัตรประชาชนมายื่น</p>
+              </div>
+            </div>
+
+            <div class="contact-row">
+              <a href="tel:0986588284" class="phone-chip">📞 สอบถามเรื่องรถตู้: 098-658-8284</a>
+              <a href="tel:0661455399" class="phone-chip">📞 สอบถามงานบุญ: 066-145-5399</a>
+              <a href="tel:0905519265" class="phone-chip">📞 090-551-9265</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- กำหนดการรายวันทั้ง 7 วัน (21.jpg - 27.jpg) -->
+      <div id="daily-schedules" class="section-block">
+        <div class="section-header">
+          <div>
+            <div class="section-eyebrow">กำหนดการประจำวัน (21–27 ธ.ค. 2569)</div>
+            <h2 class="section-title">การ์ดกำหนดการและสถานะรถทั้ง 7 วัน</h2>
+            <p class="section-sub">คลิกที่ภาพเพื่อขยายอ่านกำหนดการ หรือกดปุ่มลงชื่อรถส่วนกลางของวันนั้นได้ทันที</p>
+          </div>
+        </div>
+
+        <div id="scheduleGrid" class="schedule-grid"></div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VIEW 2: ฟอร์มลงชื่อรถส่วนกลาง (CENTRAL FORM)
+         ===================================================== -->
+    <section id="view-central" class="view">
+      <div class="page-back-row">
+        <div>
+          <div class="section-eyebrow">รถตู้ส่วนกลาง • ออกจากหอฉัน</div>
+          <h2 class="section-title">ฟอร์มลงชื่อขึ้นรถส่วนกลาง</h2>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-nav="home">← กลับหน้าแรก</button>
+      </div>
+
+      <div class="form-layout">
+        <div class="card-panel">
+          <!-- Live Van Status Banner -->
+          <div id="centralLiveBanner" class="van-live-banner"></div>
+
+          <form id="centralForm" novalidate>
+            <div class="form-grid">
+              <div class="field full">
+                <label for="cFullName">ชื่อ-นามสกุล <span class="req">*</span></label>
+                <input id="cFullName" name="fullName" type="text" class="input" placeholder="เช่น นางสาวสุวรรณา ใจดี" required />
+              </div>
+
+              <div class="field">
+                <label for="cPhone">เบอร์โทรศัพท์ <span class="req">*</span></label>
+                <input id="cPhone" name="phone" type="tel" class="input" placeholder="เช่น 089-123-4567" required />
+              </div>
+
+              <div class="field">
+                <label for="cCoordinator">ผู้ประสานงาน <span class="req">*</span></label>
+                <input id="cCoordinator" name="coordinator" type="text" class="input" placeholder="เช่น โยมแม่สุวรรณา / อ้อม / พี่กมล" required />
+              </div>
+
+              <div class="field">
+                <label for="cDepartDate">วันที่เดินทางไป <span class="req">*</span></label>
+                <select id="cDepartDate" name="departDate" class="input" required></select>
+              </div>
+
+              <div class="field">
+                <label for="cReturnDate">วันที่เดินทางกลับ <span class="req">*</span></label>
+                <select id="cReturnDate" name="returnDate" class="input" required></select>
+              </div>
+
+              <div class="field full">
+                <div id="cStayPreview" class="stay-preview">🗓️ รูปแบบการเดินทาง: ไป-กลับ</div>
+              </div>
+
+              <div class="field full">
+                <label for="cNote">หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+                <textarea id="cNote" name="note" rows="2" class="input" placeholder="เช่น เดินทางพร้อมผู้สูงอายุ หรือขึ้นรถจุดใดเป็นพิเศษ"></textarea>
+              </div>
+
+              <div class="field full" style="margin-top: 6px;">
+                <button type="submit" id="btnSubmitCentral" class="btn btn-primary btn-full">✅ ยืนยันลงชื่อขึ้นรถส่วนกลาง</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Side Schedule Card for Selected Day -->
+        <aside class="side-schedule-card">
+          <h4 id="centralSideTitle">กำหนดการวันที่เลือก</h4>
+          <p id="centralSideMeta" class="field-hint" style="margin: 0 0 12px;"></p>
+          <div id="centralSideImgWrap" class="side-schedule-img">
+            <img id="centralSideImg" src="Picture/21.jpg" alt="การ์ดกำหนดการ" />
+            <span class="zoom-hint">🔍 ขยายดู</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VIEW 3: หน้าผู้นำรถ (LEADER FORM)
+         ===================================================== -->
+    <section id="view-leader" class="view">
+      <div class="page-back-row">
+        <div>
+          <div class="section-eyebrow">สำหรับผู้นำรถตู้</div>
+          <h2 class="section-title">ลงทะเบียนผู้นำรถและแจ้งเบิกค่ารถ</h2>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-nav="home">← กลับหน้าแรก</button>
+      </div>
+
+      <div class="form-layout">
+        <div class="card-panel">
+          <!-- Mandatory Reimbursement Document Notice -->
+          <div class="doc-alert-box">
+            <h3>📌 เอกสารและเงื่อนไขสำหรับการเบิกค่ารถผู้นำรถ</h3>
+            <ul>
+              <li><strong>เอกสารที่ต้องนำมายื่นเบิก:</strong> <strong>สำเนาทะเบียนรถ</strong> + <strong>สำเนาบัตรประชาชน</strong></li>
+              <li><strong>กรณีเบิกค่ารถ:</strong> เบิกได้ไม่เกิน <strong>3,000 บาท</strong> (ได้รับแผ่นจารึกระดับ 1,000)</li>
+              <li><strong>กรณีไม่เบิกค่ารถ:</strong> ได้รับแผ่นจารึกระดับ 3,000</li>
+            </ul>
+          </div>
+
+          <form id="leaderForm" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="lVanType">ประเภทรถ <span class="req">*</span></label>
+                <select id="lVanType" name="vanType" class="input" required>
+                  <option value="รถตู้ 10 ที่นั่ง">รถตู้ 10 ที่นั่ง</option>
+                  <option value="รถตู้ 15 ที่นั่ง">รถตู้ 15 ที่นั่ง</option>
+                  <option value="รถตู้ VIP">รถตู้ VIP</option>
+                  <option value="อื่นๆ">อื่นๆ</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="lFullName">ชื่อ-นามสกุล ผู้นำรถ <span class="req">*</span></label>
+                <input id="lFullName" name="fullName" type="text" class="input" placeholder="เช่น นางฐิตาภรณ์ พิลาคง" required />
+              </div>
+
+              <div class="field">
+                <label for="lPhone">เบอร์โทรศัพท์ <span class="req">*</span></label>
+                <input id="lPhone" name="phone" type="tel" class="input" placeholder="เช่น 098-516-4963" required />
+              </div>
+
+              <div class="field">
+                <label for="lCoordinator">ผู้ประสานงาน <span class="req">*</span></label>
+                <input id="lCoordinator" name="coordinator" type="text" class="input" placeholder="เช่น พระมหาอภิชาติ / กมลวรรณ" required />
+              </div>
+
+              <div class="field">
+                <label for="lDepartDate">วันที่เดินทางไป <span class="req">*</span></label>
+                <select id="lDepartDate" name="departDate" class="input" required></select>
+              </div>
+
+              <div class="field">
+                <label for="lReturnDate">วันที่เดินทางกลับ <span class="req">*</span></label>
+                <select id="lReturnDate" name="returnDate" class="input" required></select>
+              </div>
+
+              <div class="field full">
+                <label for="lPickupPoint">จุดออกรถ <span class="req">*</span></label>
+                <input id="lPickupPoint" name="pickupPoint" type="text" class="input" placeholder="เช่น ศูนย์ปฏิบัติธรรมบางซื่อ / คลองเตย กทม. / จ.นครปฐม" required />
+              </div>
+
+              <div class="field full">
+                <label>การเบิกค่ารถ <span class="req">*</span></label>
+                <div class="radio-cards">
+                  <label class="radio-card selected" id="cardReimburseYes">
+                    <input type="radio" name="reimburse" value="เบิก" checked />
+                    <div>
+                      <strong>เบิกค่ารถ</strong>
+                      <span>เบิกได้ไม่เกิน 3,000 บ. • แผ่นจารึกระดับ 1,000</span>
+                    </div>
+                  </label>
+                  <label class="radio-card" id="cardReimburseNo">
+                    <input type="radio" name="reimburse" value="ไม่เบิก" />
+                    <div>
+                      <strong>ไม่เบิกค่ารถ</strong>
+                      <span>ได้รับแผ่นจารึกระดับ 3,000</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field full" id="reimburseAmountWrap">
+                <label for="lAmount">จำนวนเงินที่ต้องการเบิก (บาท) <span class="req">*</span></label>
+                <input id="lAmount" name="amount" type="number" min="1" max="3000" step="50" class="input" placeholder="กรอกจำนวนเงินไม่เกิน 3,000 บาท เช่น 2500 หรือ 3000" />
+                <span class="field-hint">⚠️ เบิกตามจริงได้สูงสุดไม่เกิน 3,000 บาท/คัน และอย่าลืมเตรียมสำเนาทะเบียนรถ + สำเนาบัตรประชาชน</span>
+              </div>
+
+              <div class="field full">
+                <label for="lNote">หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+                <textarea id="lNote" name="note" rows="2" class="input" placeholder="เช่น ทะเบียนรถ หรือเวลาออกเดินทางโดยประมาณ"></textarea>
+              </div>
+
+              <div class="field full" style="margin-top: 6px;">
+                <button type="submit" id="btnSubmitLeader" class="btn btn-gold btn-full">✅ ยืนยันลงทะเบียนผู้นำรถ</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <aside class="side-schedule-card">
+          <h4>เงื่อนไขการจัดรถตู้ &amp; การเบิก</h4>
+          <p class="field-hint" style="margin: 0 0 12px;">คลิกที่รูปเพื่อดูเงื่อนไขฉบับเต็ม</p>
+          <div class="side-schedule-img" data-lightbox="Picture/1.png" data-caption="เงื่อนไขการจัดรถตู้ งานสมโภชพระประธาน 21–27 ธันวาคม 2569">
+            <img src="Picture/1.png" alt="เงื่อนไขการจัดรถตู้" />
+            <span class="zoom-hint">🔍 ขยายดู</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         VIEW 4: หน้าผู้ดูแลระบบ (ADMIN)
+         ===================================================== -->
+    <section id="view-admin" class="view">
+      <!-- Admin PIN Lock Screen -->
+      <div id="adminLoginPanel" class="card-panel admin-lock-box">
+        <div class="admin-lock-icon" aria-hidden="true">🔐</div>
+        <h2 class="section-title" style="margin-bottom: 6px;">เข้าสู่ระบบผู้ดูแล (Admin)</h2>
+        <p class="section-sub" style="margin-bottom: 20px;">กรอกรหัส PIN เพื่อดูรายงานสรุปรายวัน จัดการรายชื่อรถ และตรวจสอบยอดเบิกค่ารถ</p>
+
+        <form id="adminPinForm">
+          <div class="field" style="text-align: left; margin-bottom: 14px;">
+            <label for="adminPinInput">รหัส PIN ผู้ดูแลระบบ</label>
+            <input id="adminPinInput" type="password" inputmode="numeric" class="input" placeholder="กรอกรหัส PIN (ค่าเริ่มต้น: 2569)" autocomplete="current-password" required />
+          </div>
+          <button type="submit" id="btnAdminLogin" class="btn btn-primary btn-full">เข้าสู่หน้ารายงาน Admin</button>
+        </form>
+      </div>
+
+      <!-- Admin Dashboard Content -->
+      <div id="adminDashboard" class="hidden">
+        <div class="page-back-row">
+          <div>
+            <div class="section-eyebrow">Admin Dashboard • จัดการรถตู้ทุกวัน</div>
+            <h2 class="section-title">รายงานสรุปและการจัดการรถ (21–27 ธ.ค. 2569)</h2>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btnAdminRefresh" class="btn btn-outline btn-sm">🔄 รีเฟรช</button>
+            <button type="button" id="btnAdminSync" class="btn btn-gold btn-sm">📤 ซิงก์เข้าแท็บเดิมใน Sheets</button>
+            <a id="btnOpenSheet" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm">📊 เปิด Google Sheets</a>
+            <button type="button" id="btnAdminPrint" class="btn btn-outline btn-sm">🖨️ พิมพ์รายงาน</button>
+            <button type="button" id="btnAdminLogout" class="btn btn-danger-soft btn-sm">ออกจากระบบ</button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">ผู้ลงชื่อรถส่วนกลางรวม</div>
+            <div class="kpi-value" id="kpiCentralPassengers">0 คน</div>
+            <div class="kpi-sub">ตลอด 7 วัน (21–27 ธ.ค.)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">จำนวนรถส่วนกลางที่ต้องจัด</div>
+            <div class="kpi-value" id="kpiCentralVans">0 คัน</div>
+            <div class="kpi-sub">คำนวณอัตโนมัติคันละ 10 คน</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">รถผู้นำรถลงทะเบียนแล้ว</div>
+            <div class="kpi-value" id="kpiLeaderVans">0 คัน</div>
+            <div class="kpi-sub" id="kpiLeaderBreakdown">เบิก 0 คัน • ไม่เบิก 0 คัน</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ยอดเบิกค่ารถผู้นำรถรวม</div>
+            <div class="kpi-value" id="kpiReimburseTotal">0 บ.</div>
+            <div class="kpi-sub" id="kpiBudgetRemain">จากงบประมาณรวม 88,200 บ.</div>
+          </div>
+        </div>
+
+        <!-- Admin Tabs -->
+        <div class="admin-toolbar">
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-admin-tab="daily">📅 สรุปรายวัน (7 วัน)</button>
+            <button type="button" class="tab-btn" data-admin-tab="central">🚐 รายชื่อรถส่วนกลาง</button>
+            <button type="button" class="tab-btn" data-admin-tab="leader">📋 รายการผู้นำรถ &amp; เบิกจ่าย</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Daily Summary -->
+        <div id="admin-tab-daily" class="admin-tab-panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>วันที่</th>
+                  <th>กำหนดการหลัก</th>
+                  <th>เวลารถออก</th>
+                  <th>รถส่วนกลาง (คน)</th>
+                  <th>จำนวนรถที่ต้องจัด</th>
+                  <th>ที่นั่งว่างคันล่าสุด</th>
+                  <th>ผู้นำรถ (คัน)</th>
+                  <th>ยอดเบิกผู้นำรถ (บาท)</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="adminDailyBody"></tbody>
+              <tfoot id="adminDailyFoot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 2: Central Passengers -->
+        <div id="admin-tab-central" class="admin-tab-panel hidden">
+          <div class="filter-row">
+            <select id="filterCentralDay" class="input">
+              <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
+            </select>
+            <input id="filterCentralSearch" type="search" class="input" placeholder="ค้นหาชื่อ, เบอร์โทร, ผู้ประสานงาน..." style="min-width: 240px;" />
+            <button type="button" id="btnExportCentralCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV รถส่วนกลาง</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>คัน / ที่นั่ง</th>
+                  <th>วันที่ไป–กลับ</th>
+                  <th>ชื่อ-นามสกุล</th>
+                  <th>เบอร์โทร</th>
+                  <th>ผู้ประสานงาน</th>
+                  <th>หมายเหตุ</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="adminCentralBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 3: Leader Vehicles -->
+        <div id="admin-tab-leader" class="admin-tab-panel hidden">
+          <div class="filter-row">
+            <select id="filterLeaderDay" class="input">
+              <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
+            </select>
+            <select id="filterLeaderReimburse" class="input">
+              <option value="all">ทั้งหมด (เบิก / ไม่เบิก)</option>
+              <option value="เบิก">เฉพาะขอเบิกค่ารถ</option>
+              <option value="ไม่เบิก">เฉพาะไม่เบิกค่ารถ</option>
+            </select>
+            <input id="filterLeaderSearch" type="search" class="input" placeholder="ค้นหาชื่อ, จุดออกรถ, ผู้ประสานงาน..." style="min-width: 240px;" />
+            <button type="button" id="btnExportLeaderCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ผู้นำรถ</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>วันที่ไป–กลับ</th>
+                  <th>ประเภทรถ</th>
+                  <th>ผู้นำรถ / เบอร์โทร</th>
+                  <th>ผู้ประสานงาน</th>
+                  <th>จุดออกรถ</th>
+                  <th>การเบิก / จำนวนเงิน</th>
+                  <th>สิทธิ์แผ่นจารึก</th>
+                  <th>สถานะเอกสาร</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="adminLeaderBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div><strong>พิธีสมโภชองค์พระประธาน หน้าตัก 3 เมตร</strong> • ระหว่างวันที่ 21–27 ธันวาคม พ.ศ. 2569</div>
+      <div>ณ อุโบสถธรรมสภา ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา • สอบถามเรื่องรถตู้ โทร. 098-658-8284</div>
+    </div>
+  </footer>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightboxModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="lightbox-box">
+      <button type="button" class="modal-close" id="btnCloseLightbox" aria-label="ปิดภาพ">✕</button>
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <!-- Booking Confirmation Receipt Modal -->
+  <div id="receiptModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <button type="button" class="modal-close" id="btnCloseReceipt" aria-label="ปิด">✕</button>
+      <div class="receipt-check">✓</div>
+      <h3 id="receiptTitle" style="text-align: center; color: var(--maroon); font-size: 1.3rem;">บันทึกข้อมูลสำเร็จ</h3>
+      <p id="receiptSubtitle" style="text-align: center; color: var(--ink-muted); margin: 4px 0 0; font-size: 0.92rem;"></p>
+      <div id="receiptBody" class="receipt-list"></div>
+      <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+        <button type="button" id="btnReceiptDone" class="btn btn-primary">ตกลง / กลับหน้าแรก</button>
+        <button type="button" id="btnReceiptAnother" class="btn btn-outline">ลงชื่อเพิ่มเติม</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Edit Modal -->
+  <div id="editModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <button type="button" class="modal-close" id="btnCloseEdit" aria-label="ปิด">✕</button>
+      <h3 id="editModalTitle" style="color: var(--maroon); margin-bottom: 16px;">แก้ไขข้อมูล</h3>
+      <form id="editModalForm"></form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

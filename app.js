@@ -1,0 +1,1413 @@
+/**
+ * ระบบจองรถตู้ งานสมโภชองค์พระประธาน 21–27 ธันวาคม พ.ศ. 2569
+ * รองรับการทำงานทั้งแบบเชื่อมต่อ Google Apps Script API จริง
+ * และโหมดทดสอบ (Local Demo) ด้วยข้อมูลตั้งต้นจากชีตจริงเมื่อยังไม่ได้ใส่ APPS_SCRIPT_URL
+ */
+
+(function () {
+  'use strict';
+
+  const CFG = window.VAN_CONFIG;
+  const IS_LIVE = Boolean(CFG.APPS_SCRIPT_URL && CFG.APPS_SCRIPT_URL.trim());
+  const DEMO_STORAGE_KEY = 'van_prompt_demo_db_v1';
+  const ADMIN_PIN_SESSION_KEY = 'van_prompt_admin_pin';
+
+  const state = {
+    view: 'home',
+    selectedCentralDay: 21,
+    publicSummary: null,
+    adminPin: sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '',
+    adminData: null,
+    adminTab: 'daily'
+  };
+
+  // ============================================================
+  // Initial Demo Seed (ข้อมูลจริงปัจจุบันจาก Google Sheets)
+  // ============================================================
+  function getInitialDemoDb() {
+    return {
+      centralBookings: [
+        { id: 'CV-21-001', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 1, fullName: 'สุวรรณา', phone: '095-56-20595', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-002', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 2, fullName: 'สุวดี', phone: '081-037-0382', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-003', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 3, fullName: 'ปรียธรณ์', phone: '086-431-8679', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-004', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 4, fullName: 'แม่ชีมณีรัตน์', phone: '082-231-6554', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-005', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 5, fullName: 'เพ็ญศรี จวนกระจ่าง', phone: '065-669-0951', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-006', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 6, fullName: 'อภิญญา กิติมหาคุณ', phone: '096-92-37234', coordinator: 'โยมแม่สุวรรณา', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-007', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 7, fullName: 'มาลัย คำภูทูล', phone: '094-665-7492', coordinator: 'อ้อม', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-008', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 8, fullName: 'สมศิริ ทนสุนันท์', phone: '064-4303952', coordinator: 'อ้อม', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-21-009', timestamp: '2026-12-12 00:00:00', departDate: 21, returnDate: 27, stayRange: '21-27', vanNo: 1, seatNo: 9, fullName: 'สายใจ', phone: '', coordinator: '', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'CV-27-001', timestamp: '2026-12-12 00:00:00', departDate: 27, returnDate: 27, stayRange: 'ไป-กลับ', vanNo: 1, seatNo: 1, fullName: 'อัญชลี มนุญศิลป์', phone: '093-0156815', coordinator: '', note: 'นำเข้าจากชีตเดิม', status: 'active' }
+      ],
+      leaderBookings: [
+        { id: 'LD-001', timestamp: '2026-12-12 00:00:00', vanType: 'รถตู้ 15 ที่นั่ง', departDate: 27, returnDate: 27, fullName: 'ฐิตาภรณ์ พิลาคง', phone: '098-5164963', coordinator: 'พระมหาอภิชาติ', pickupPoint: 'ศูนย์ปฏิบัติธรรมบางซื่อ', reimburse: 'เบิก', amount: 3000, plaqueLevel: 'แผ่นจารึกระดับ 1,000', docStatus: 'รอรับเอกสาร', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'LD-002', timestamp: '2026-12-12 00:00:00', vanType: 'รถตู้ 10 ที่นั่ง', departDate: 27, returnDate: 27, fullName: 'นันทิยา จอมนงค์', phone: '089-7006753', coordinator: 'กมลวรรณ', pickupPoint: 'คลองเตย กทม.', reimburse: 'เบิก', amount: 2500, plaqueLevel: 'แผ่นจารึกระดับ 1,000', docStatus: 'รอรับเอกสาร', note: 'นำเข้าจากชีตเดิม', status: 'active' },
+        { id: 'LD-003', timestamp: '2026-12-12 00:00:00', vanType: 'รถตู้ 10 ที่นั่ง', departDate: 27, returnDate: 27, fullName: 'พระมหาอภิชาติ ฌานสุโภ', phone: '089-4410990', coordinator: 'พระมหาอภิชาติ', pickupPoint: 'บ้านท่าเสา จ.นครปฐม', reimburse: 'ไม่เบิก', amount: 0, plaqueLevel: 'แผ่นจารึกระดับ 3,000', docStatus: 'ไม่ต้องเบิก', note: 'นำเข้าจากชีตเดิม', status: 'active' }
+      ]
+    };
+  }
+
+  function loadDemoDb() {
+    try {
+      const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {
+      // ignore storage errors
+    }
+    const seed = getInitialDemoDb();
+    saveDemoDb(seed);
+    return seed;
+  }
+
+  function saveDemoDb(db) {
+    try {
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(db));
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
+  function resequenceDemoDay(db, day) {
+    const active = db.centralBookings.filter((r) => r.status === 'active' && Number(r.departDate) === Number(day));
+    active.forEach((r, idx) => {
+      r.vanNo = Math.floor(idx / CFG.SEATS_PER_VAN) + 1;
+      r.seatNo = (idx % CFG.SEATS_PER_VAN) + 1;
+    });
+  }
+
+  function buildDemoPublicSummary(db) {
+    const activeCentral = db.centralBookings.filter((r) => r.status === 'active');
+    const activeLeaders = db.leaderBookings.filter((r) => r.status === 'active');
+
+    const days = CFG.DAYS.map((d) => {
+      const count = activeCentral.filter((r) => Number(r.departDate) === d.day).length;
+      const vansCount = count === 0 ? 0 : Math.ceil(count / CFG.SEATS_PER_VAN);
+      const nextVanNo = Math.floor(count / CFG.SEATS_PER_VAN) + 1;
+      const usedInCurrent = count % CFG.SEATS_PER_VAN;
+      const leaderCount = activeLeaders.filter((r) => Number(r.departDate) === d.day).length;
+      return {
+        day: d.day,
+        departureTime: d.departureTime,
+        centralCount: count,
+        vansCount,
+        nextVanNo,
+        nextSeatNo: usedInCurrent + 1,
+        seatsLeftInCurrentVan: CFG.SEATS_PER_VAN - usedInCurrent,
+        leaderCount
+      };
+    });
+
+    return {
+      updatedAt: new Date().toLocaleString('th-TH'),
+      seatsPerVan: CFG.SEATS_PER_VAN,
+      totalCentralPassengers: activeCentral.length,
+      totalCentralVans: days.reduce((sum, d) => sum + d.vansCount, 0),
+      totalLeaderVans: activeLeaders.length,
+      days
+    };
+  }
+
+  function buildDemoAdminData(db) {
+    const summary = buildDemoPublicSummary(db);
+    const central = db.centralBookings.filter((r) => r.status === 'active');
+    const leaders = db.leaderBookings.filter((r) => r.status === 'active');
+    const totalLeaderReimburse = leaders.reduce((s, r) => s + (r.reimburse === 'เบิก' ? Number(r.amount || 0) : 0), 0);
+    return {
+      summary,
+      budget: {
+        plannedBudget: CFG.PLANNED_BUDGET,
+        totalLeaderReimburse,
+        reimburseCount: leaders.filter((r) => r.reimburse === 'เบิก').length,
+        nonReimburseCount: leaders.filter((r) => r.reimburse !== 'เบิก').length
+      },
+      centralBookings: central,
+      leaderBookings: leaders
+    };
+  }
+
+  // ============================================================
+  // Unified API Client (Live Google Apps Script OR Demo Local)
+  // ============================================================
+  async function apiGet(action) {
+    if (!IS_LIVE) {
+      const db = loadDemoDb();
+      if (action === 'publicSummary') return buildDemoPublicSummary(db);
+      throw new Error('Unknown action');
+    }
+
+    const url = CFG.APPS_SCRIPT_URL + (CFG.APPS_SCRIPT_URL.includes('?') ? '&' : '?') + 'action=' + encodeURIComponent(action);
+    const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'เกิดข้อผิดพลาดในการโหลดข้อมูล');
+    return json.data;
+  }
+
+  async function apiPost(payload) {
+    if (!IS_LIVE) {
+      return handleDemoPost(payload);
+    }
+
+    // ใช้ text/plain เพื่อหลีกเลี่ยง CORS Preflight กับ Google Apps Script Web App
+    const res = await fetch(CFG.APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล');
+    return json.data;
+  }
+
+  function handleDemoPost(payload) {
+    const db = loadDemoDb();
+    const action = payload.action;
+    const nowStr = new Date().toLocaleString('sv-SE');
+
+    if (action === 'bookCentral') {
+      const departDate = Number(payload.departDate);
+      const returnDate = Number(payload.returnDate);
+      if (returnDate < departDate) throw new Error('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป');
+
+      const activeDay = db.centralBookings.filter((r) => r.status === 'active' && Number(r.departDate) === departDate);
+      const vanNo = Math.floor(activeDay.length / CFG.SEATS_PER_VAN) + 1;
+      const seatNo = (activeDay.length % CFG.SEATS_PER_VAN) + 1;
+      const seq = db.centralBookings.filter((r) => Number(r.departDate) === departDate).length + 1;
+      const id = 'CV-' + departDate + '-' + String(seq).padStart(3, '0');
+      const stayRange = departDate === returnDate ? 'ไป-กลับ' : `${departDate}-${returnDate}`;
+      const dayMeta = getDayMeta(departDate);
+
+      const record = {
+        id,
+        timestamp: nowStr,
+        departDate,
+        returnDate,
+        stayRange,
+        vanNo,
+        seatNo,
+        fullName: payload.fullName.trim(),
+        phone: payload.phone.trim(),
+        coordinator: payload.coordinator.trim(),
+        note: (payload.note || '').trim(),
+        status: 'active'
+      };
+      db.centralBookings.push(record);
+      saveDemoDb(db);
+      return { ...record, departureTime: dayMeta.departureTime, summary: buildDemoPublicSummary(db) };
+    }
+
+    if (action === 'bookLeader') {
+      const departDate = Number(payload.departDate);
+      const returnDate = Number(payload.returnDate);
+      if (returnDate < departDate) throw new Error('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป');
+
+      const reimburse = payload.reimburse === 'เบิก' ? 'เบิก' : 'ไม่เบิก';
+      const amount = reimburse === 'เบิก' ? Number(payload.amount || 0) : 0;
+      if (reimburse === 'เบิก' && (amount <= 0 || amount > CFG.MAX_REIMBURSEMENT)) {
+        throw new Error(`จำนวนเงินเบิกต้องอยู่ระหว่าง 1 – ${CFG.MAX_REIMBURSEMENT.toLocaleString()} บาท`);
+      }
+
+      const id = 'LD-' + String(db.leaderBookings.length + 1).padStart(3, '0');
+      const record = {
+        id,
+        timestamp: nowStr,
+        vanType: payload.vanType || 'รถตู้ 10 ที่นั่ง',
+        departDate,
+        returnDate,
+        fullName: payload.fullName.trim(),
+        phone: payload.phone.trim(),
+        coordinator: payload.coordinator.trim(),
+        pickupPoint: payload.pickupPoint.trim(),
+        reimburse,
+        amount,
+        plaqueLevel: reimburse === 'เบิก' ? 'แผ่นจารึกระดับ 1,000' : 'แผ่นจารึกระดับ 3,000',
+        docStatus: reimburse === 'เบิก' ? 'รอรับเอกสาร' : 'ไม่ต้องเบิก',
+        note: (payload.note || '').trim(),
+        status: 'active'
+      };
+      db.leaderBookings.push(record);
+      saveDemoDb(db);
+      return { ...record, summary: buildDemoPublicSummary(db) };
+    }
+
+    if (action.startsWith('admin')) {
+      if (String(payload.pin || '').trim() !== String(CFG.DEMO_ADMIN_PIN)) {
+        throw new Error('รหัส PIN ผู้ดูแลระบบไม่ถูกต้อง (โหมดทดสอบใช้ 2569)');
+      }
+
+      if (action === 'adminData') {
+        return buildDemoAdminData(db);
+      }
+
+      if (action === 'adminUpdateCentral') {
+        const row = db.centralBookings.find((r) => r.id === payload.id);
+        if (!row) throw new Error('ไม่พบรายการที่ต้องการแก้ไข');
+        const oldDay = row.departDate;
+        row.departDate = Number(payload.departDate);
+        row.returnDate = Number(payload.returnDate);
+        row.stayRange = row.departDate === row.returnDate ? 'ไป-กลับ' : `${row.departDate}-${row.returnDate}`;
+        row.fullName = payload.fullName.trim();
+        row.phone = payload.phone.trim();
+        row.coordinator = payload.coordinator.trim();
+        row.note = (payload.note || '').trim();
+        resequenceDemoDay(db, oldDay);
+        if (oldDay !== row.departDate) resequenceDemoDay(db, row.departDate);
+        saveDemoDb(db);
+        return buildDemoAdminData(db);
+      }
+
+      if (action === 'adminDeleteCentral') {
+        const row = db.centralBookings.find((r) => r.id === payload.id);
+        if (!row) throw new Error('ไม่พบรายการที่ต้องการยกเลิก');
+        row.status = 'cancelled';
+        resequenceDemoDay(db, row.departDate);
+        saveDemoDb(db);
+        return true;
+      }
+
+      if (action === 'adminUpdateLeader') {
+        const row = db.leaderBookings.find((r) => r.id === payload.id);
+        if (!row) throw new Error('ไม่พบข้อมูลผู้นำรถ');
+        if (payload.vanType !== undefined) row.vanType = payload.vanType;
+        if (payload.departDate !== undefined) row.departDate = Number(payload.departDate);
+        if (payload.returnDate !== undefined) row.returnDate = Number(payload.returnDate);
+        if (payload.fullName !== undefined) row.fullName = payload.fullName.trim();
+        if (payload.phone !== undefined) row.phone = payload.phone.trim();
+        if (payload.coordinator !== undefined) row.coordinator = payload.coordinator.trim();
+        if (payload.pickupPoint !== undefined) row.pickupPoint = payload.pickupPoint.trim();
+        if (payload.reimburse !== undefined) {
+          row.reimburse = payload.reimburse === 'เบิก' ? 'เบิก' : 'ไม่เบิก';
+          row.plaqueLevel = row.reimburse === 'เบิก' ? 'แผ่นจารึกระดับ 1,000' : 'แผ่นจารึกระดับ 3,000';
+        }
+        if (payload.amount !== undefined) {
+          row.amount = row.reimburse === 'เบิก' ? Number(payload.amount || 0) : 0;
+        }
+        if (payload.docStatus !== undefined) row.docStatus = payload.docStatus;
+        if (payload.note !== undefined) row.note = payload.note.trim();
+        saveDemoDb(db);
+        return buildDemoAdminData(db);
+      }
+
+      if (action === 'adminDeleteLeader') {
+        const row = db.leaderBookings.find((r) => r.id === payload.id);
+        if (!row) throw new Error('ไม่พบข้อมูลผู้นำรถ');
+        row.status = 'cancelled';
+        saveDemoDb(db);
+        return true;
+      }
+
+      if (action === 'adminSyncAll') {
+        return { syncedAt: nowStr };
+      }
+    }
+
+    throw new Error('Unknown action: ' + action);
+  }
+
+  // ============================================================
+  // Helpers
+  // ============================================================
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getDayMeta(day) {
+    return CFG.DAYS.find((d) => d.day === Number(day)) || CFG.DAYS[0];
+  }
+
+  function getDaySummary(day) {
+    if (!state.publicSummary) {
+      return {
+        day: Number(day),
+        departureTime: getDayMeta(day).departureTime,
+        centralCount: 0,
+        vansCount: 0,
+        nextVanNo: 1,
+        nextSeatNo: 1,
+        seatsLeftInCurrentVan: CFG.SEATS_PER_VAN,
+        leaderCount: 0
+      };
+    }
+    return state.publicSummary.days.find((d) => Number(d.day) === Number(day));
+  }
+
+  let toastTimer = null;
+  function showToast(msg, type = 'info') {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (type === 'error' ? ' error' : type === 'success' ? ' success' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove('show');
+    }, 3400);
+  }
+
+  function populateDaySelect(selectEl, selectedDay, minDay = 21) {
+    const currentVal = Number(selectedDay || selectEl.value || minDay);
+    selectEl.innerHTML = CFG.DAYS
+      .filter((d) => d.day >= Number(minDay))
+      .map((d) => `<option value="${d.day}">${d.dateLabel} (${d.weekday}) — ${d.ceremony}</option>`)
+      .join('');
+    const valid = currentVal >= minDay ? currentVal : minDay;
+    selectEl.value = String(valid);
+  }
+
+  // ============================================================
+  // Navigation & Views
+  // ============================================================
+  function switchView(viewName, options = {}) {
+    state.view = viewName;
+
+    $$('.view').forEach((v) => v.classList.remove('active'));
+    const target = $(`#view-${viewName}`);
+    if (target) target.classList.add('active');
+
+    $$('.nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === viewName);
+    });
+
+    if (viewName === 'central') {
+      if (options.day) state.selectedCentralDay = Number(options.day);
+      syncCentralFormWithDay(state.selectedCentralDay);
+    }
+
+    if (viewName === 'admin') {
+      if (state.adminPin) {
+        loadAdminData(state.adminPin);
+      } else {
+        $('#adminLoginPanel').classList.remove('hidden');
+        $('#adminDashboard').classList.add('hidden');
+      }
+    }
+
+    if (window.location.hash !== '#' + viewName) {
+      history.replaceState(null, '', '#' + viewName);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ============================================================
+  // Render Home View
+  // ============================================================
+  function renderHome() {
+    const sum = state.publicSummary;
+    if (sum) {
+      $('#heroCentralCount').textContent = `${sum.totalCentralPassengers} คน`;
+      $('#heroCentralVans').textContent = `${sum.totalCentralVans} คัน`;
+      $('#heroLeaderCount').textContent = `${sum.totalLeaderVans} คัน`;
+    }
+
+    // Update Home Date Select options with live counts
+    const homeSelect = $('#homeDateSelect');
+    const prev = homeSelect.value || String(state.selectedCentralDay);
+    homeSelect.innerHTML = CFG.DAYS.map((d) => {
+      const ds = getDaySummary(d.day);
+      return `<option value="${d.day}">วันที่ ${d.day} ธ.ค. (${d.weekday}) • ลงชื่อแล้ว ${ds.centralCount} คน (คันที่ ${ds.nextVanNo})</option>`;
+    }).join('');
+    homeSelect.value = prev;
+    renderHomeDateHint();
+
+    // Render 7 Daily Schedule Cards
+    const grid = $('#scheduleGrid');
+    grid.innerHTML = CFG.DAYS.map((d) => {
+      const ds = getDaySummary(d.day);
+      const usedInVan = ds.centralCount % CFG.SEATS_PER_VAN;
+      const displayUsed = ds.centralCount > 0 && usedInVan === 0 ? CFG.SEATS_PER_VAN : usedInVan;
+      const pct = Math.min(100, Math.round((displayUsed / CFG.SEATS_PER_VAN) * 100));
+      const statusText = ds.centralCount === 0
+        ? `ยังไม่มีผู้ลงชื่อ (ว่าง 10 ที่นั่ง)`
+        : (usedInVan === 0
+          ? `คันที่ ${ds.vansCount} เต็ม 10/10 • เปิดรับคันที่ ${ds.nextVanNo}`
+          : `คันที่ ${ds.nextVanNo}: ${usedInVan}/10 คน • ว่าง ${ds.seatsLeftInCurrentVan}`);
+
+      return `
+        <article class="day-card">
+          <div class="day-card-media" data-lightbox="${d.image}" data-caption="${escapeHtml(d.fullDate + ' — ' + d.ceremony)}">
+            <img src="${d.image}" alt="${escapeHtml(d.fullDate)}" loading="lazy" />
+            <span class="day-pill">${d.dateLabel}</span>
+            <span class="zoom-hint">🔍 ขยาย</span>
+          </div>
+          <div class="day-card-body">
+            <h3 class="day-card-title">${escapeHtml(d.ceremony)}</h3>
+            <div class="day-card-meta">
+              <div>🕒 ${escapeHtml(d.period)}</div>
+              <div>🚐 รถส่วนกลางออก: <strong>${escapeHtml(d.departureTime)}</strong></div>
+            </div>
+            <div class="day-van-status">
+              <div class="day-van-status-top">
+                <span>รวม ${ds.centralCount} คน</span>
+                <span style="color: var(--maroon);">${escapeHtml(statusText)}</span>
+              </div>
+              <div class="seat-bar">
+                <div class="seat-bar-fill" style="width: ${pct}%"></div>
+              </div>
+            </div>
+            <div class="day-card-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-book-day="${d.day}">ลงชื่อวันที่ ${d.day} ธ.ค.</button>
+              <button type="button" class="btn btn-outline btn-sm" data-lightbox="${d.image}" data-caption="${escapeHtml(d.fullDate + ' — ' + d.ceremony)}">ดูการ์ด</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderHomeDateHint() {
+    const day = Number($('#homeDateSelect').value || 21);
+    const meta = getDayMeta(day);
+    const ds = getDaySummary(day);
+    const used = ds.centralCount % CFG.SEATS_PER_VAN;
+    const vanMsg = used === 0 && ds.centralCount > 0
+      ? `คันที่ ${ds.vansCount} เต็มแล้ว • ท่านจะได้ <strong>คันที่ ${ds.nextVanNo} ที่นั่งที่ 1</strong>`
+      : `กำลังเปิดรับ <strong>คันที่ ${ds.nextVanNo}</strong> (ที่นั่งถัดไป: ${ds.nextSeatNo}/10 • ว่างอีก ${ds.seatsLeftInCurrentVan} ที่นั่ง)`;
+
+    $('#homeDateLiveHint').innerHTML = `
+      <span>🕒 รถออกจากหอฉัน: <strong>${escapeHtml(meta.departureTime)}</strong></span>
+      <span>${vanMsg}</span>
+    `;
+  }
+
+  // ============================================================
+  // Render Central Van Form View
+  // ============================================================
+  function syncCentralFormWithDay(day) {
+    state.selectedCentralDay = Number(day);
+    const meta = getDayMeta(day);
+    const ds = getDaySummary(day);
+
+    populateDaySelect($('#cDepartDate'), day, 21);
+    const currentReturn = Number($('#cReturnDate').value || day);
+    populateDaySelect($('#cReturnDate'), Math.max(day, currentReturn), day);
+    updateCentralStayPreview();
+
+    // Update side schedule preview
+    $('#centralSideTitle').textContent = `กำหนดการ ${meta.fullDate}`;
+    $('#centralSideMeta').textContent = `${meta.ceremony} • ${meta.period} • รถออก ${meta.departureTime}`;
+    $('#centralSideImg').src = meta.image;
+    $('#centralSideImgWrap').dataset.lightbox = meta.image;
+    $('#centralSideImgWrap').dataset.caption = `${meta.fullDate} — ${meta.ceremony}`;
+
+    // Render Live Van Banner with 10 seat visual dots
+    const usedInCurrentVan = ds.centralCount % CFG.SEATS_PER_VAN;
+    const isOpeningNewVan = ds.centralCount > 0 && usedInCurrentVan === 0;
+    const dotsHtml = Array.from({ length: CFG.SEATS_PER_VAN }, (_, idx) => {
+      const seat = idx + 1;
+      if (seat <= usedInCurrentVan) return `<div class="seat-dot taken" title="จองแล้ว">${seat}</div>`;
+      if (seat === usedInCurrentVan + 1) return `<div class="seat-dot next" title="ที่นั่งของท่าน">${seat}</div>`;
+      return `<div class="seat-dot">${seat}</div>`;
+    }).join('');
+
+    const rolloverNote = isOpeningNewVan
+      ? `<span class="badge badge-maroon">คันที่ ${ds.vansCount} ครบ 10 คนแล้ว • เปิดคันที่ ${ds.nextVanNo} อัตโนมัติ</span>`
+      : `<span class="badge badge-gold">ที่นั่งถัดไป: คันที่ ${ds.nextVanNo} • ที่นั่งที่ ${ds.nextSeatNo}/10</span>`;
+
+    $('#centralLiveBanner').innerHTML = `
+      <div class="van-live-banner-head">
+        <h3>🚐 วันที่ ${meta.dateLabel} — รถออกจากหอฉัน เวลา ${escapeHtml(meta.departureTime)}</h3>
+        ${rolloverNote}
+      </div>
+      <div style="font-size: 0.88rem; color: var(--ink-muted);">
+        ลงชื่อแล้วทั้งหมด <strong>${ds.centralCount} คน</strong> •
+        สถานะ <strong>คันที่ ${ds.nextVanNo}</strong> (สีแดง = ลงชื่อแล้ว, สีเขียว = ที่นั่งของท่าน)
+      </div>
+      <div class="seat-dots">${dotsHtml}</div>
+    `;
+  }
+
+  function updateCentralStayPreview() {
+    const d1 = Number($('#cDepartDate').value || 21);
+    const d2 = Number($('#cReturnDate').value || d1);
+    const el = $('#cStayPreview');
+    if (d1 === d2) {
+      el.innerHTML = `🗓️ รูปแบบการเดินทาง: <strong>ไป-กลับ วันที่ ${d1} ธ.ค. 2569</strong>`;
+    } else {
+      const nights = d2 - d1;
+      el.innerHTML = `🗓️ รูปแบบการเดินทาง: <strong>พักค้าง ${d1}–${d2} ธ.ค. 2569 (${nights} คืน)</strong>`;
+    }
+  }
+
+  // ============================================================
+  // Render Leader Form Helpers
+  // ============================================================
+  function initLeaderForm() {
+    populateDaySelect($('#lDepartDate'), 27, 21);
+    populateDaySelect($('#lReturnDate'), 27, 27);
+    toggleReimburseUI();
+  }
+
+  function toggleReimburseUI() {
+    const val = document.querySelector('input[name="reimburse"]:checked')?.value || 'เบิก';
+    const isYes = val === 'เบิก';
+    $('#cardReimburseYes').classList.toggle('selected', isYes);
+    $('#cardReimburseNo').classList.toggle('selected', !isYes);
+    $('#reimburseAmountWrap').classList.toggle('hidden', !isYes);
+    $('#lAmount').required = isYes;
+    if (!isYes) $('#lAmount').value = '';
+  }
+
+  // ============================================================
+  // Form Submissions
+  // ============================================================
+  async function handleCentralSubmit(e) {
+    e.preventDefault();
+    const fullName = $('#cFullName').value.trim();
+    const phone = $('#cPhone').value.trim();
+    const coordinator = $('#cCoordinator').value.trim();
+    const departDate = Number($('#cDepartDate').value);
+    const returnDate = Number($('#cReturnDate').value);
+    const note = $('#cNote').value.trim();
+
+    if (!fullName || !phone || !coordinator) {
+      showToast('กรุณากรอก ชื่อ-นามสกุล, เบอร์โทร และผู้ประสานงาน ให้ครบถ้วน', 'error');
+      return;
+    }
+    if (returnDate < departDate) {
+      showToast('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป', 'error');
+      return;
+    }
+
+    const btn = $('#btnSubmitCentral');
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึกข้อมูล...';
+
+    try {
+      const res = await apiPost({
+        action: 'bookCentral',
+        fullName,
+        phone,
+        coordinator,
+        departDate,
+        returnDate,
+        note
+      });
+
+      if (res.summary) state.publicSummary = res.summary;
+      renderHome();
+      syncCentralFormWithDay(departDate);
+
+      $('#cFullName').value = '';
+      $('#cPhone').value = '';
+      $('#cNote').value = '';
+
+      openReceiptModal({
+        title: 'ลงชื่อขึ้นรถส่วนกลางสำเร็จ',
+        subtitle: `รหัสการจอง ${res.id} • บันทึกข้อมูลเรียบร้อยแล้ว`,
+        rows: [
+          ['ชื่อ-นามสกุล', res.fullName],
+          ['เบอร์โทรศัพท์', res.phone],
+          ['ผู้ประสานงาน', res.coordinator],
+          ['วันที่เดินทางไป', `${res.departDate} ธันวาคม 2569`],
+          ['วันที่เดินทางกลับ', `${res.returnDate} ธันวาคม 2569 (${res.stayRange})`],
+          ['รถที่ได้รับจัดสรร', `🚐 คันที่ ${res.vanNo} • ที่นั่งที่ ${res.seatNo} / ${CFG.SEATS_PER_VAN}`],
+          ['เวลารถออกจากหอฉัน', res.departureTime]
+        ],
+        anotherView: 'central',
+        anotherDay: departDate
+      });
+    } catch (err) {
+      showToast(err.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✅ ยืนยันลงชื่อขึ้นรถส่วนกลาง';
+    }
+  }
+
+  async function handleLeaderSubmit(e) {
+    e.preventDefault();
+    const vanType = $('#lVanType').value;
+    const fullName = $('#lFullName').value.trim();
+    const phone = $('#lPhone').value.trim();
+    const coordinator = $('#lCoordinator').value.trim();
+    const departDate = Number($('#lDepartDate').value);
+    const returnDate = Number($('#lReturnDate').value);
+    const pickupPoint = $('#lPickupPoint').value.trim();
+    const reimburse = document.querySelector('input[name="reimburse"]:checked')?.value || 'เบิก';
+    const amount = reimburse === 'เบิก' ? Number($('#lAmount').value || 0) : 0;
+    const note = $('#lNote').value.trim();
+
+    if (!fullName || !phone || !coordinator || !pickupPoint) {
+      showToast('กรุณากรอกข้อมูลผู้นำรถและจุดออกรถให้ครบถ้วน', 'error');
+      return;
+    }
+    if (returnDate < departDate) {
+      showToast('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป', 'error');
+      return;
+    }
+    if (reimburse === 'เบิก') {
+      if (!amount || amount <= 0) {
+        showToast('กรุณาระบุจำนวนเงินที่ต้องการเบิก', 'error');
+        return;
+      }
+      if (amount > CFG.MAX_REIMBURSEMENT) {
+        showToast(`เบิกค่ารถได้สูงสุดไม่เกิน ${CFG.MAX_REIMBURSEMENT.toLocaleString()} บาท`, 'error');
+        return;
+      }
+    }
+
+    const btn = $('#btnSubmitLeader');
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึกข้อมูล...';
+
+    try {
+      const res = await apiPost({
+        action: 'bookLeader',
+        vanType,
+        fullName,
+        phone,
+        coordinator,
+        departDate,
+        returnDate,
+        pickupPoint,
+        reimburse,
+        amount,
+        note
+      });
+
+      if (res.summary) state.publicSummary = res.summary;
+      renderHome();
+
+      $('#leaderForm').reset();
+      initLeaderForm();
+
+      const rows = [
+        ['รหัสลงทะเบียน', res.id],
+        ['ประเภทรถ', res.vanType],
+        ['ชื่อ-นามสกุล ผู้นำรถ', res.fullName],
+        ['เบอร์โทรศัพท์', res.phone],
+        ['ผู้ประสานงาน', res.coordinator],
+        ['เดินทางไป – กลับ', `${res.departDate} – ${res.returnDate} ธันวาคม 2569`],
+        ['จุดออกรถ', res.pickupPoint],
+        ['การเบิกค่ารถ', res.reimburse === 'เบิก' ? `เบิก ${Number(res.amount).toLocaleString()} บาท` : 'ไม่เบิกค่ารถ'],
+        ['สิทธิ์แผ่นจารึก', res.plaqueLevel]
+      ];
+      if (res.reimburse === 'เบิก') {
+        rows.push(['เอกสารที่ต้องนำมา', 'สำเนาทะเบียนรถ + สำเนาบัตรประชาชน']);
+      }
+
+      openReceiptModal({
+        title: 'ลงทะเบียนผู้นำรถสำเร็จ',
+        subtitle: 'อนุโมทนาบุญกับการนำพาสาธุชนมาร่วมงานสมโภชพระประธานครับ',
+        rows,
+        anotherView: 'leader'
+      });
+    } catch (err) {
+      showToast(err.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✅ ยืนยันลงทะเบียนผู้นำรถ';
+    }
+  }
+
+  // ============================================================
+  // Admin View & Reporting
+  // ============================================================
+  async function loadAdminData(pin) {
+    const btn = $('#btnAdminLogin');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
+    }
+
+    try {
+      const data = await apiPost({ action: 'adminData', pin });
+      state.adminPin = pin;
+      state.adminData = data;
+      state.publicSummary = data.summary;
+      sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin);
+
+      $('#adminLoginPanel').classList.add('hidden');
+      $('#adminDashboard').classList.remove('hidden');
+      $('#btnOpenSheet').href = CFG.SPREADSHEET_URL;
+
+      renderHome();
+      renderAdminDashboard();
+    } catch (err) {
+      state.adminPin = '';
+      sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
+      $('#adminLoginPanel').classList.remove('hidden');
+      $('#adminDashboard').classList.add('hidden');
+      showToast(err.message || 'รหัส PIN ไม่ถูกต้อง', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'เข้าสู่หน้ารายงาน Admin';
+      }
+    }
+  }
+
+  function renderAdminDashboard() {
+    const data = state.adminData;
+    if (!data) return;
+
+    const { summary, budget } = data;
+    $('#kpiCentralPassengers').textContent = `${summary.totalCentralPassengers} คน`;
+    $('#kpiCentralVans').textContent = `${summary.totalCentralVans} คัน`;
+    $('#kpiLeaderVans').textContent = `${summary.totalLeaderVans} คัน`;
+    $('#kpiLeaderBreakdown').textContent = `เบิก ${budget.reimburseCount} คัน • ไม่เบิก ${budget.nonReimburseCount} คัน`;
+    $('#kpiReimburseTotal').textContent = `${Number(budget.totalLeaderReimburse).toLocaleString()} บ.`;
+    const remain = budget.plannedBudget - budget.totalLeaderReimburse;
+    $('#kpiBudgetRemain').textContent = `งบตั้งไว้ ${budget.plannedBudget.toLocaleString()} บ. (คงเหลือ ${remain.toLocaleString()} บ.)`;
+
+    renderAdminDailyTable();
+    renderAdminCentralTable();
+    renderAdminLeaderTable();
+  }
+
+  function renderAdminDailyTable() {
+    const data = state.adminData;
+    const tbody = $('#adminDailyBody');
+    const tfoot = $('#adminDailyFoot');
+
+    let sumCentral = 0;
+    let sumVans = 0;
+    let sumLeaders = 0;
+    let sumReimburse = 0;
+
+    tbody.innerHTML = CFG.DAYS.map((meta) => {
+      const ds = data.summary.days.find((d) => d.day === meta.day);
+      const dayLeaders = data.leaderBookings.filter((l) => Number(l.departDate) === meta.day);
+      const dayReimburse = dayLeaders.reduce((s, l) => s + (l.reimburse === 'เบิก' ? Number(l.amount || 0) : 0), 0);
+
+      sumCentral += ds.centralCount;
+      sumVans += ds.vansCount;
+      sumLeaders += dayLeaders.length;
+      sumReimburse += dayReimburse;
+
+      const vanBadges = ds.vansCount === 0
+        ? '<span class="badge badge-gray">0 คัน</span>'
+        : `<span class="badge badge-maroon">${ds.vansCount} คัน</span>`;
+
+      return `
+        <tr>
+          <td><strong>${meta.dateLabel}</strong><br /><span class="field-hint">${meta.weekday}</span></td>
+          <td>${escapeHtml(meta.ceremony)}</td>
+          <td>${escapeHtml(meta.departureTime)}</td>
+          <td><strong>${ds.centralCount}</strong> คน</td>
+          <td>${vanBadges}</td>
+          <td>${ds.centralCount === 0 ? 'ว่าง 10 ที่นั่ง' : `คันที่ ${ds.nextVanNo} ว่าง ${ds.seatsLeftInCurrentVan} ที่นั่ง`}</td>
+          <td>${dayLeaders.length} คัน</td>
+          <td>${dayReimburse > 0 ? dayReimburse.toLocaleString() + ' บ.' : '–'}</td>
+          <td>
+            <button type="button" class="btn btn-outline btn-sm" data-jump-central-day="${meta.day}">ดูรายชื่อ</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tfoot.innerHTML = `
+      <tr>
+        <td colspan="3">รวมทั้งหมด (21–27 ธ.ค. 2569)</td>
+        <td>${sumCentral} คน</td>
+        <td>${sumVans} คัน</td>
+        <td>–</td>
+        <td>${sumLeaders} คัน</td>
+        <td>${sumReimburse.toLocaleString()} บ.</td>
+        <td></td>
+      </tr>
+    `;
+  }
+
+  function renderAdminCentralTable() {
+    const data = state.adminData;
+    const dayFilter = $('#filterCentralDay').value;
+    const q = ($('#filterCentralSearch').value || '').trim().toLowerCase();
+
+    const filtered = data.centralBookings.filter((r) => {
+      if (dayFilter !== 'all' && Number(r.departDate) !== Number(dayFilter)) return false;
+      if (q) {
+        const hay = `${r.fullName} ${r.phone} ${r.coordinator} ${r.note} ${r.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // Sort by departDate, vanNo, seatNo
+    filtered.sort((a, b) => (a.departDate - b.departDate) || (a.vanNo - b.vanNo) || (a.seatNo - b.seatNo));
+
+    const tbody = $('#adminCentralBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบรายชื่อผู้ลงทะเบียนรถส่วนกลางตามเงื่อนไขที่เลือก</td></tr>`;
+      return;
+    }
+
+    let html = '';
+    let lastGroupKey = '';
+    filtered.forEach((r) => {
+      const groupKey = `${r.departDate}-${r.vanNo}`;
+      if (groupKey !== lastGroupKey) {
+        lastGroupKey = groupKey;
+        const meta = getDayMeta(r.departDate);
+        const countInVan = data.centralBookings.filter((x) => x.departDate === r.departDate && x.vanNo === r.vanNo).length;
+        html += `
+          <tr class="van-group-header">
+            <td colspan="7">🚐 วันที่ ${meta.dateLabel} • คันที่ ${r.vanNo} (${countInVan}/${CFG.SEATS_PER_VAN} คน) • ออกเวลา ${escapeHtml(meta.departureTime)}</td>
+          </tr>
+        `;
+      }
+
+      html += `
+        <tr>
+          <td><span class="badge badge-gold">คัน ${r.vanNo} • #${r.seatNo}</span></td>
+          <td>${r.departDate}–${r.returnDate} ธ.ค.<br /><span class="field-hint">${escapeHtml(r.stayRange)}</span></td>
+          <td><strong>${escapeHtml(r.fullName)}</strong><br /><span class="field-hint">${escapeHtml(r.id)}</span></td>
+          <td>${escapeHtml(r.phone || '–')}</td>
+          <td>${escapeHtml(r.coordinator || '–')}</td>
+          <td>${escapeHtml(r.note || '–')}</td>
+          <td style="white-space: nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-edit-central="${escapeHtml(r.id)}">แก้ไข</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" data-del-central="${escapeHtml(r.id)}">ยกเลิก</button>
+          </td>
+        </tr>
+      `;
+    });
+
+    tbody.innerHTML = html;
+  }
+
+  function renderAdminLeaderTable() {
+    const data = state.adminData;
+    const dayFilter = $('#filterLeaderDay').value;
+    const reimburseFilter = $('#filterLeaderReimburse').value;
+    const q = ($('#filterLeaderSearch').value || '').trim().toLowerCase();
+
+    const filtered = data.leaderBookings.filter((r) => {
+      if (dayFilter !== 'all' && Number(r.departDate) !== Number(dayFilter)) return false;
+      if (reimburseFilter !== 'all' && r.reimburse !== reimburseFilter) return false;
+      if (q) {
+        const hay = `${r.fullName} ${r.phone} ${r.coordinator} ${r.pickupPoint} ${r.vanType} ${r.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => a.departDate - b.departDate);
+
+    const tbody = $('#adminLeaderBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบข้อมูลผู้นำรถตามเงื่อนไขที่เลือก</td></tr>`;
+      return;
+    }
+
+    const docOptions = ['รอรับเอกสาร', 'ตรวจรับแล้ว', 'เบิกจ่ายแล้ว', 'ไม่ต้องเบิก'];
+
+    tbody.innerHTML = filtered.map((r) => `
+      <tr>
+        <td><strong>${r.departDate}–${r.returnDate} ธ.ค.</strong></td>
+        <td>${escapeHtml(r.vanType)}</td>
+        <td><strong>${escapeHtml(r.fullName)}</strong><br /><span class="field-hint">${escapeHtml(r.phone || '–')}</span></td>
+        <td>${escapeHtml(r.coordinator || '–')}</td>
+        <td>${escapeHtml(r.pickupPoint || '–')}</td>
+        <td>
+          ${r.reimburse === 'เบิก'
+            ? `<span class="badge badge-maroon">เบิก ${Number(r.amount || 0).toLocaleString()} บ.</span>`
+            : `<span class="badge badge-green">ไม่เบิก</span>`}
+        </td>
+        <td><span class="badge badge-gold">${escapeHtml(r.plaqueLevel)}</span></td>
+        <td>
+          <select class="input" style="padding: 5px 8px; font-size: 0.84rem; min-width: 124px;" data-leader-doc="${escapeHtml(r.id)}">
+            ${docOptions.map((opt) => `<option value="${opt}" ${r.docStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+          </select>
+        </td>
+        <td style="white-space: nowrap;">
+          <button type="button" class="btn btn-outline btn-sm" data-edit-leader="${escapeHtml(r.id)}">แก้ไข</button>
+          <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function switchAdminTab(tabName) {
+    state.adminTab = tabName;
+    $$('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.adminTab === tabName));
+    $$('.admin-tab-panel').forEach((p) => p.classList.add('hidden'));
+    const target = $(`#admin-tab-${tabName}`);
+    if (target) target.classList.remove('hidden');
+  }
+
+  // ============================================================
+  // Admin Edit & Delete Actions
+  // ============================================================
+  function openEditCentralModal(id) {
+    const row = state.adminData.centralBookings.find((r) => r.id === id);
+    if (!row) return;
+
+    $('#editModalTitle').textContent = `แก้ไขผู้โดยสารรถส่วนกลาง (${row.id})`;
+    $('#editModalForm').innerHTML = `
+      <div class="form-grid">
+        <div class="field full">
+          <label>ชื่อ-นามสกุล</label>
+          <input name="fullName" class="input" value="${escapeHtml(row.fullName)}" required />
+        </div>
+        <div class="field">
+          <label>เบอร์โทร</label>
+          <input name="phone" class="input" value="${escapeHtml(row.phone)}" />
+        </div>
+        <div class="field">
+          <label>ผู้ประสานงาน</label>
+          <input name="coordinator" class="input" value="${escapeHtml(row.coordinator)}" />
+        </div>
+        <div class="field">
+          <label>วันที่เดินทางไป</label>
+          <select name="departDate" class="input">
+            ${CFG.DAYS.map((d) => `<option value="${d.day}" ${d.day === row.departDate ? 'selected' : ''}>${d.dateLabel}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>วันที่เดินทางกลับ</label>
+          <select name="returnDate" class="input">
+            ${CFG.DAYS.map((d) => `<option value="${d.day}" ${d.day === row.returnDate ? 'selected' : ''}>${d.dateLabel}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full">
+          <label>หมายเหตุ</label>
+          <input name="note" class="input" value="${escapeHtml(row.note)}" />
+        </div>
+        <div class="field full" style="margin-top: 8px;">
+          <button type="submit" class="btn btn-primary btn-full">บันทึกการแก้ไข</button>
+        </div>
+      </div>
+    `;
+
+    $('#editModalForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const updated = await apiPost({
+          action: 'adminUpdateCentral',
+          pin: state.adminPin,
+          id: row.id,
+          fullName: fd.get('fullName'),
+          phone: fd.get('phone'),
+          coordinator: fd.get('coordinator'),
+          departDate: Number(fd.get('departDate')),
+          returnDate: Number(fd.get('returnDate')),
+          note: fd.get('note')
+        });
+        state.adminData = updated;
+        state.publicSummary = updated.summary;
+        closeModal('#editModal');
+        renderHome();
+        renderAdminDashboard();
+        showToast('บันทึกการแก้ไขและจัดลำดับคันใหม่เรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+
+    $('#editModal').classList.add('open');
+  }
+
+  function openEditLeaderModal(id) {
+    const row = state.adminData.leaderBookings.find((r) => r.id === id);
+    if (!row) return;
+
+    const vanTypes = ['รถตู้ 10 ที่นั่ง', 'รถตู้ 15 ที่นั่ง', 'รถตู้ VIP', 'อื่นๆ'];
+    $('#editModalTitle').textContent = `แก้ไขข้อมูลผู้นำรถ (${row.id})`;
+    $('#editModalForm').innerHTML = `
+      <div class="form-grid">
+        <div class="field">
+          <label>ประเภทรถ</label>
+          <select name="vanType" class="input">
+            ${vanTypes.map((v) => `<option value="${v}" ${v === row.vanType ? 'selected' : ''}>${v}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>ชื่อ-นามสกุล</label>
+          <input name="fullName" class="input" value="${escapeHtml(row.fullName)}" required />
+        </div>
+        <div class="field">
+          <label>เบอร์โทร</label>
+          <input name="phone" class="input" value="${escapeHtml(row.phone)}" />
+        </div>
+        <div class="field">
+          <label>ผู้ประสานงาน</label>
+          <input name="coordinator" class="input" value="${escapeHtml(row.coordinator)}" />
+        </div>
+        <div class="field">
+          <label>วันที่เดินทางไป</label>
+          <select name="departDate" class="input">
+            ${CFG.DAYS.map((d) => `<option value="${d.day}" ${d.day === row.departDate ? 'selected' : ''}>${d.dateLabel}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>วันที่เดินทางกลับ</label>
+          <select name="returnDate" class="input">
+            ${CFG.DAYS.map((d) => `<option value="${d.day}" ${d.day === row.returnDate ? 'selected' : ''}>${d.dateLabel}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full">
+          <label>จุดออกรถ</label>
+          <input name="pickupPoint" class="input" value="${escapeHtml(row.pickupPoint)}" required />
+        </div>
+        <div class="field">
+          <label>การเบิกค่ารถ</label>
+          <select name="reimburse" class="input">
+            <option value="เบิก" ${row.reimburse === 'เบิก' ? 'selected' : ''}>เบิก</option>
+            <option value="ไม่เบิก" ${row.reimburse !== 'เบิก' ? 'selected' : ''}>ไม่เบิก</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>จำนวนเงินเบิก (สูงสุด 3,000)</label>
+          <input name="amount" type="number" min="0" max="3000" class="input" value="${Number(row.amount || 0)}" />
+        </div>
+        <div class="field full">
+          <label>หมายเหตุ</label>
+          <input name="note" class="input" value="${escapeHtml(row.note)}" />
+        </div>
+        <div class="field full" style="margin-top: 8px;">
+          <button type="submit" class="btn btn-gold btn-full">บันทึกการแก้ไข</button>
+        </div>
+      </div>
+    `;
+
+    $('#editModalForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const updated = await apiPost({
+          action: 'adminUpdateLeader',
+          pin: state.adminPin,
+          id: row.id,
+          vanType: fd.get('vanType'),
+          fullName: fd.get('fullName'),
+          phone: fd.get('phone'),
+          coordinator: fd.get('coordinator'),
+          departDate: Number(fd.get('departDate')),
+          returnDate: Number(fd.get('returnDate')),
+          pickupPoint: fd.get('pickupPoint'),
+          reimburse: fd.get('reimburse'),
+          amount: Number(fd.get('amount') || 0),
+          note: fd.get('note')
+        });
+        state.adminData = updated;
+        state.publicSummary = updated.summary;
+        closeModal('#editModal');
+        renderHome();
+        renderAdminDashboard();
+        showToast('บันทึกข้อมูลผู้นำรถเรียบร้อยแล้ว', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+
+    $('#editModal').classList.add('open');
+  }
+
+  async function deleteCentralBooking(id) {
+    if (!confirm(`ยืนยันยกเลิกรายการจอง ${id} ? (ระบบจะจัดลำดับคันในวันนั้นให้อัตโนมัติ)`)) return;
+    try {
+      await apiPost({ action: 'adminDeleteCentral', pin: state.adminPin, id });
+      await loadAdminData(state.adminPin);
+      showToast('ยกเลิกรายการและจัดลำดับคันใหม่เรียบร้อยแล้ว', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function deleteLeaderBooking(id) {
+    if (!confirm(`ยืนยันยกเลิกข้อมูลผู้นำรถ ${id} ?`)) return;
+    try {
+      await apiPost({ action: 'adminDeleteLeader', pin: state.adminPin, id });
+      await loadAdminData(state.adminPin);
+      showToast('ยกเลิกข้อมูลผู้นำรถเรียบร้อยแล้ว', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function updateLeaderDocStatus(id, docStatus) {
+    try {
+      const updated = await apiPost({
+        action: 'adminUpdateLeader',
+        pin: state.adminPin,
+        id,
+        docStatus
+      });
+      state.adminData = updated;
+      showToast(`อัปเดตสถานะเอกสารเป็น "${docStatus}" แล้ว`, 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  // ============================================================
+  // CSV Export (UTF-8 with BOM for Excel Thai support)
+  // ============================================================
+  function downloadCsv(filename, headers, rows) {
+    const csvCell = (val) => `"${String(val == null ? '' : val).replace(/"/g, '""')}"`;
+    const lines = [
+      headers.map(csvCell).join(','),
+      ...rows.map((r) => r.map(csvCell).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ============================================================
+  // Modals (Lightbox & Receipt)
+  // ============================================================
+  function openLightbox(src, caption) {
+    $('#lightboxImg').src = src;
+    $('#lightboxCaption').textContent = caption || '';
+    $('#lightboxModal').classList.add('open');
+  }
+
+  let receiptNextAction = null;
+  function openReceiptModal({ title, subtitle, rows, anotherView, anotherDay }) {
+    $('#receiptTitle').textContent = title;
+    $('#receiptSubtitle').textContent = subtitle || '';
+    $('#receiptBody').innerHTML = rows.map(([k, v]) => `
+      <div class="receipt-row">
+        <span>${escapeHtml(k)}</span>
+        <strong>${escapeHtml(v)}</strong>
+      </div>
+    `).join('');
+    receiptNextAction = { anotherView, anotherDay };
+    $('#receiptModal').classList.add('open');
+  }
+
+  function closeModal(selector) {
+    $(selector).classList.remove('open');
+  }
+
+  // ============================================================
+  // Boot & Event Bindings
+  // ============================================================
+  async function refreshPublicSummary() {
+    try {
+      state.publicSummary = await apiGet('publicSummary');
+      renderHome();
+      if (state.view === 'central') {
+        syncCentralFormWithDay(state.selectedCentralDay);
+      }
+    } catch (err) {
+      showToast('โหลดข้อมูลสรุปล่าสุดไม่สำเร็จ: ' + err.message, 'error');
+    }
+  }
+
+  function initEventListeners() {
+    // Navigation buttons
+    document.addEventListener('click', (e) => {
+      const navEl = e.target.closest('[data-nav]');
+      if (navEl) {
+        e.preventDefault();
+        switchView(navEl.dataset.nav);
+        return;
+      }
+
+      const bookDayBtn = e.target.closest('[data-book-day]');
+      if (bookDayBtn) {
+        switchView('central', { day: Number(bookDayBtn.dataset.bookDay) });
+        return;
+      }
+
+      const lightboxEl = e.target.closest('[data-lightbox]');
+      if (lightboxEl) {
+        openLightbox(lightboxEl.dataset.lightbox, lightboxEl.dataset.caption);
+        return;
+      }
+
+      const jumpDayBtn = e.target.closest('[data-jump-central-day]');
+      if (jumpDayBtn) {
+        $('#filterCentralDay').value = jumpDayBtn.dataset.jumpCentralDay;
+        switchAdminTab('central');
+        renderAdminCentralTable();
+        return;
+      }
+
+      const editCentralBtn = e.target.closest('[data-edit-central]');
+      if (editCentralBtn) {
+        openEditCentralModal(editCentralBtn.dataset.editCentral);
+        return;
+      }
+
+      const delCentralBtn = e.target.closest('[data-del-central]');
+      if (delCentralBtn) {
+        deleteCentralBooking(delCentralBtn.dataset.delCentral);
+        return;
+      }
+
+      const editLeaderBtn = e.target.closest('[data-edit-leader]');
+      if (editLeaderBtn) {
+        openEditLeaderModal(editLeaderBtn.dataset.editLeader);
+        return;
+      }
+
+      const delLeaderBtn = e.target.closest('[data-del-leader]');
+      if (delLeaderBtn) {
+        deleteLeaderBooking(delLeaderBtn.dataset.delLeader);
+        return;
+      }
+
+      const tabBtn = e.target.closest('[data-admin-tab]');
+      if (tabBtn) {
+        switchAdminTab(tabBtn.dataset.adminTab);
+      }
+    });
+
+    // Home quick travel buttons
+    $('#homeDateSelect').addEventListener('change', renderHomeDateHint);
+    $('#btnGoCentral').addEventListener('click', () => {
+      const chosenDay = Number($('#homeDateSelect').value || 21);
+      switchView('central', { day: chosenDay });
+    });
+    $('#btnGoLeader').addEventListener('click', () => switchView('leader'));
+
+    // Central form interactions
+    $('#cDepartDate').addEventListener('change', (e) => {
+      syncCentralFormWithDay(Number(e.target.value));
+    });
+    $('#cReturnDate').addEventListener('change', updateCentralStayPreview);
+    $('#centralForm').addEventListener('submit', handleCentralSubmit);
+
+    // Leader form interactions
+    $('#lDepartDate').addEventListener('change', (e) => {
+      const d = Number(e.target.value);
+      const curRet = Number($('#lReturnDate').value || d);
+      populateDaySelect($('#lReturnDate'), Math.max(d, curRet), d);
+    });
+    $$('input[name="reimburse"]').forEach((r) => r.addEventListener('change', toggleReimburseUI));
+    $('#leaderForm').addEventListener('submit', handleLeaderSubmit);
+
+    // Admin login & toolbar
+    $('#adminPinForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pin = $('#adminPinInput').value.trim();
+      if (!pin) return;
+      loadAdminData(pin);
+    });
+
+    $('#btnAdminRefresh').addEventListener('click', () => {
+      loadAdminData(state.adminPin).then(() => showToast('อัปเดตข้อมูลล่าสุดแล้ว', 'success'));
+    });
+
+    $('#btnAdminSync').addEventListener('click', async () => {
+      try {
+        await apiPost({ action: 'adminSyncAll', pin: state.adminPin });
+        showToast(IS_LIVE
+          ? 'ซิงก์ข้อมูล DB เข้าแท็บเดิม (รถส่วนกลาง 21–27 และ ผู้นำรถ) เรียบร้อยแล้ว'
+          : 'โหมดทดสอบ: เมื่อเชื่อมต่อ Apps Script จริง ปุ่มนี้จะอัปเดตแท็บเดิมใน Google Sheets ทันที', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('#btnAdminPrint').addEventListener('click', () => window.print());
+
+    $('#btnAdminLogout').addEventListener('click', () => {
+      state.adminPin = '';
+      state.adminData = null;
+      sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
+      $('#adminPinInput').value = '';
+      $('#adminDashboard').classList.add('hidden');
+      $('#adminLoginPanel').classList.remove('hidden');
+      showToast('ออกจากระบบผู้ดูแลแล้ว');
+    });
+
+    // Admin filters & inline doc status change
+    $('#filterCentralDay').addEventListener('change', renderAdminCentralTable);
+    $('#filterCentralSearch').addEventListener('input', renderAdminCentralTable);
+    $('#filterLeaderDay').addEventListener('change', renderAdminLeaderTable);
+    $('#filterLeaderReimburse').addEventListener('change', renderAdminLeaderTable);
+    $('#filterLeaderSearch').addEventListener('input', renderAdminLeaderTable);
+
+    document.addEventListener('change', (e) => {
+      const docSel = e.target.closest('[data-leader-doc]');
+      if (docSel) {
+        updateLeaderDocStatus(docSel.dataset.leaderDoc, docSel.value);
+      }
+    });
+
+    // Export CSV buttons
+    $('#btnExportCentralCsv').addEventListener('click', () => {
+      if (!state.adminData) return;
+      downloadCsv(
+        'รายงานรถส่วนกลาง_21-27ธค69.csv',
+        ['ID', 'วันที่ไป', 'วันที่กลับ', 'พักค้าง', 'คันที่', 'ที่นั่งที่', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'หมายเหตุ'],
+        state.adminData.centralBookings.map((r) => [
+          r.id, r.departDate, r.returnDate, r.stayRange, r.vanNo, r.seatNo, r.fullName, r.phone, r.coordinator, r.note
+        ])
+      );
+    });
+
+    $('#btnExportLeaderCsv').addEventListener('click', () => {
+      if (!state.adminData) return;
+      downloadCsv(
+        'รายงานผู้นำรถ_21-27ธค69.csv',
+        ['ID', 'ประเภทรถ', 'วันที่ไป', 'วันที่กลับ', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก', 'สถานะเอกสาร', 'หมายเหตุ'],
+        state.adminData.leaderBookings.map((r) => [
+          r.id, r.vanType, r.departDate, r.returnDate, r.fullName, r.phone, r.coordinator, r.pickupPoint, r.reimburse, r.amount, r.plaqueLevel, r.docStatus, r.note
+        ])
+      );
+    });
+
+    // Modal closing
+    $('#btnCloseLightbox').addEventListener('click', () => closeModal('#lightboxModal'));
+    $('#lightboxModal').addEventListener('click', (e) => {
+      if (e.target.id === 'lightboxModal') closeModal('#lightboxModal');
+    });
+
+    $('#btnCloseReceipt').addEventListener('click', () => closeModal('#receiptModal'));
+    $('#btnReceiptDone').addEventListener('click', () => {
+      closeModal('#receiptModal');
+      switchView('home');
+    });
+    $('#btnReceiptAnother').addEventListener('click', () => {
+      closeModal('#receiptModal');
+      if (receiptNextAction?.anotherView === 'central') {
+        switchView('central', { day: receiptNextAction.anotherDay });
+      } else {
+        switchView('leader');
+      }
+    });
+
+    $('#btnCloseEdit').addEventListener('click', () => closeModal('#editModal'));
+    $('#editModal').addEventListener('click', (e) => {
+      if (e.target.id === 'editModal') closeModal('#editModal');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal('#lightboxModal');
+        closeModal('#receiptModal');
+        closeModal('#editModal');
+      }
+    });
+  }
+
+  function populateAdminDayFilters() {
+    const opts = '<option value="all">ทุกวัน (21–27 ธ.ค.)</option>' +
+      CFG.DAYS.map((d) => `<option value="${d.day}">วันที่ ${d.day} ธ.ค. (${d.weekday})</option>`).join('');
+    $('#filterCentralDay').innerHTML = opts;
+    $('#filterLeaderDay').innerHTML = opts;
+  }
+
+  async function init() {
+    if (!IS_LIVE) {
+      $('#modeBanner').classList.remove('hidden');
+    }
+    initLeaderForm();
+    populateAdminDayFilters();
+    initEventListeners();
+    await refreshPublicSummary();
+
+    const hash = (window.location.hash || '').replace('#', '');
+    if (['home', 'central', 'leader', 'admin'].includes(hash)) {
+      switchView(hash);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
