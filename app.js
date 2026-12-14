@@ -309,6 +309,55 @@
         return buildDemoAdminData(db);
       }
 
+      if (action === 'adminSaveLeaderReimbursement') {
+        const incomingId = (payload.id || '').trim();
+        let row = incomingId ? db.leaderBookings.find((r) => r.id === incomingId) : null;
+        const reimburse = payload.reimburse === 'เบิก' ? 'เบิก' : 'ไม่เบิก';
+        const amount = reimburse === 'เบิก' ? Number(payload.amount || 0) : 0;
+        const plaqueLevel = reimburse === 'เบิก' ? 'แผ่นจารึกระดับ 1,000' : 'แผ่นจารึกระดับ 3,000';
+        const resolveDemoPhoto = (oldUrl, newData, cleared) => {
+          if (newData) return newData;
+          if (cleared) return '';
+          return oldUrl || '';
+        };
+
+        if (!row) {
+          const newId = 'LD-' + String(db.leaderBookings.length + 1).padStart(3, '0');
+          row = {
+            id: newId,
+            timestamp: nowStr,
+            status: 'active',
+            photoFaceUrl: '',
+            photoDocUrl: '',
+            photoPassengerListUrl: ''
+          };
+          db.leaderBookings.push(row);
+        }
+
+        row.vanType = payload.vanType || 'รถตู้ 10 ที่นั่ง';
+        row.departDate = Number(payload.departDate || 27);
+        row.returnDate = Number(payload.returnDate || row.departDate);
+        row.fullName = (payload.fullName || '').trim();
+        row.phone = (payload.phone || '').trim();
+        row.coordinator = (payload.coordinator || '').trim();
+        row.pickupPoint = (payload.pickupPoint || '').trim();
+        row.vehiclePlate = (payload.vehiclePlate || '').trim();
+        row.driverName = (payload.driverName || '').trim();
+        row.driverPhone = (payload.driverPhone || '').trim();
+        row.passengerCount = Number(payload.passengerCount || 0) || 0;
+        row.reimburse = reimburse;
+        row.amount = amount;
+        row.plaqueLevel = plaqueLevel;
+        row.docStatus = payload.docStatus || (reimburse === 'เบิก' ? 'ตรวจรับแล้ว' : 'ไม่ต้องเบิก');
+        row.note = (payload.note || '').trim();
+        row.photoFaceUrl = resolveDemoPhoto(row.photoFaceUrl, payload.photoFaceData, payload.photoFaceClear);
+        row.photoDocUrl = resolveDemoPhoto(row.photoDocUrl, payload.photoDocData, payload.photoDocClear);
+        row.photoPassengerListUrl = resolveDemoPhoto(row.photoPassengerListUrl, payload.photoPassengerListData, payload.photoPassengerListClear);
+
+        saveDemoDb(db);
+        return buildDemoAdminData(db);
+      }
+
       if (action === 'adminDeleteLeader') {
         const row = db.leaderBookings.find((r) => r.id === payload.id);
         if (!row) throw new Error('ไม่พบข้อมูลผู้นำรถ');
@@ -1236,7 +1285,7 @@
       if (dayFilter !== 'all' && Number(r.departDate) !== Number(dayFilter)) return false;
       if (reimburseFilter !== 'all' && r.reimburse !== reimburseFilter) return false;
       if (q) {
-        const hay = `${r.fullName} ${r.phone} ${r.coordinator} ${r.pickupPoint} ${r.vanType} ${r.id}`.toLowerCase();
+        const hay = `${r.fullName} ${r.phone} ${r.coordinator} ${r.pickupPoint} ${r.vanType} ${r.vehiclePlate || ''} ${r.driverName || ''} ${r.driverPhone || ''} ${r.id}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1246,46 +1295,90 @@
 
     const tbody = $('#adminLeaderBody');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบข้อมูลผู้นำรถตามเงื่อนไขที่เลือก</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบข้อมูลผู้นำรถตามเงื่อนไขที่เลือก</td></tr>`;
       return;
     }
 
     const docOptions = ['รอรับเอกสาร', 'ตรวจรับแล้ว', 'เบิกจ่ายแล้ว', 'ไม่ต้องเบิก'];
 
+    const renderThumb = (url, label, caption) => {
+      if (url) {
+        return `
+          <div class="leader-thumb-wrap">
+            <img src="${escapeHtml(url)}" alt="${escapeHtml(label)}" class="leader-thumb" data-lightbox="${escapeHtml(url)}" data-caption="${escapeHtml(caption)}" loading="lazy" />
+            <span class="leader-thumb-label">${escapeHtml(label)}</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="leader-thumb-wrap">
+          <div class="leader-thumb-empty">–</div>
+          <span class="leader-thumb-label">${escapeHtml(label)}</span>
+        </div>
+      `;
+    };
+
     tbody.innerHTML = filtered.map((r) => {
       const docs = parseLeaderDocs(r);
+      const plateHtml = r.vehiclePlate
+        ? `<div style="margin-top: 3px;"><span class="badge badge-gold">🚘 ${escapeHtml(r.vehiclePlate)}</span></div>`
+        : '';
+      const paxHtml = Number(r.passengerCount) > 0
+        ? `<div class="field-hint" style="margin-top: 2px;">👥 ผู้โดยสาร ${Number(r.passengerCount)} คน</div>`
+        : '';
+      const driverHtml = r.driverName || r.driverPhone
+        ? `<strong>${escapeHtml(r.driverName || '–')}</strong><br /><span class="field-hint">${escapeHtml(r.driverPhone || '–')}</span>`
+        : `<span class="field-hint">ยังไม่ระบุ</span>`;
+      const coordHint = r.coordinator ? `<div class="field-hint">ประสาน: ${escapeHtml(r.coordinator)}</div>` : '';
+      const capPrefix = `${r.id}${r.vehiclePlate ? ' (' + r.vehiclePlate + ')' : ''} — ${r.fullName}`;
+
       return `
       <tr>
-        <td><strong>${r.departDate}–${r.returnDate} ธ.ค.</strong></td>
-        <td>${escapeHtml(r.vanType)}</td>
-        <td><strong>${escapeHtml(r.fullName)}</strong><br /><span class="field-hint">${escapeHtml(r.phone || '–')}</span></td>
-        <td>${escapeHtml(r.coordinator || '–')}</td>
+        <td style="white-space: nowrap;"><strong>${r.departDate}–${r.returnDate} ธ.ค.</strong><br /><span class="field-hint">${escapeHtml(r.id)}</span></td>
+        <td>
+          <strong>${escapeHtml(r.vanType)}</strong>
+          ${plateHtml}
+          ${paxHtml}
+        </td>
+        <td>
+          <strong>${escapeHtml(r.fullName)}</strong><br />
+          <span class="field-hint">${escapeHtml(r.phone || '–')}</span>
+          ${coordHint}
+        </td>
+        <td>${driverHtml}</td>
         <td>${escapeHtml(r.pickupPoint || '–')}</td>
         <td>
           ${r.reimburse === 'เบิก'
             ? `<span class="badge badge-maroon">เบิก ${Number(r.amount || 0).toLocaleString()} บ.</span>`
             : `<span class="badge badge-green">ไม่เบิก</span>`}
-        </td>
-        <td><span class="badge badge-gold">${escapeHtml(r.plaqueLevel)}</span></td>
-        <td style="text-align: center;">
-          <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนารถตู้">
-            <input type="checkbox" data-leader-check-van="${escapeHtml(r.id)}" ${docs.vanCopy ? 'checked' : ''} />
-            <span>${docs.vanCopy ? 'มีแล้ว' : ''}</span>
-          </label>
-        </td>
-        <td style="text-align: center;">
-          <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนาบัตรประชาชน / ใบขับขี่">
-            <input type="checkbox" data-leader-check-id="${escapeHtml(r.id)}" ${docs.idCopy ? 'checked' : ''} />
-            <span>${docs.idCopy ? 'มีแล้ว' : ''}</span>
-          </label>
+          <div style="margin-top: 4px;"><span class="badge badge-gold">${escapeHtml(r.plaqueLevel)}</span></div>
         </td>
         <td>
-          <select class="input" style="padding: 5px 8px; font-size: 0.84rem; min-width: 124px;" data-leader-doc="${escapeHtml(r.id)}">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนารถตู้" style="justify-content: flex-start;">
+              <input type="checkbox" data-leader-check-van="${escapeHtml(r.id)}" ${docs.vanCopy ? 'checked' : ''} />
+              <span>สำเนารถ</span>
+            </label>
+            <label class="admin-doc-check" title="ติ๊กเมื่อได้รับสำเนาบัตรประชาชน / ใบขับขี่" style="justify-content: flex-start;">
+              <input type="checkbox" data-leader-check-id="${escapeHtml(r.id)}" ${docs.idCopy ? 'checked' : ''} />
+              <span>บัตร ปชช.</span>
+            </label>
+          </div>
+        </td>
+        <td>
+          <div class="leader-thumbs">
+            ${renderThumb(r.photoFaceUrl, 'หน้า', `รูปหน้าผู้มาเบิก • ${capPrefix}`)}
+            ${renderThumb(r.photoDocUrl, 'สำเนา', `สำเนารถ/บัตร • ${capPrefix}`)}
+            ${renderThumb(r.photoPassengerListUrl, 'รายชื่อ', `ใบรายชื่อสาธุชน • ${capPrefix}`)}
+          </div>
+        </td>
+        <td>
+          <select class="input" style="padding: 5px 8px; font-size: 0.84rem; min-width: 122px;" data-leader-doc="${escapeHtml(r.id)}">
             ${docOptions.map((opt) => `<option value="${opt}" ${docs.baseStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
           </select>
         </td>
         <td style="white-space: nowrap;">
-          <button type="button" class="btn btn-outline btn-sm" data-edit-leader="${escapeHtml(r.id)}">แก้ไข</button>
+          <button type="button" class="btn btn-gold btn-sm" data-claim-leader="${escapeHtml(r.id)}">📸 เบิกจ่าย</button>
           <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
         </td>
       </tr>
@@ -1601,7 +1694,325 @@
     $('#receiptModal').classList.add('open');
   }
 
+  // ============================================================
+  // Admin Reimbursement & Laptop Webcam Capture
+  // ============================================================
+  const PHOTO_SLOT_META = {
+    face: { title: '1. รูปหน้าผู้มาเบิก', defaultMirror: true, maxDim: 960, quality: 0.82 },
+    doc: { title: '2. รูปสำเนารถ / บัตร ปชช.', defaultMirror: false, maxDim: 1280, quality: 0.85 },
+    passengers: { title: '3. รูปใบรายชื่อสาธุชน (กระดาษ)', defaultMirror: false, maxDim: 1400, quality: 0.86 }
+  };
+
+  const claimPhotoState = {
+    activeSlot: null,
+    stream: null,
+    mirrored: true,
+    slots: {
+      face: { existingUrl: '', newDataUrl: '', cleared: false },
+      doc: { existingUrl: '', newDataUrl: '', cleared: false },
+      passengers: { existingUrl: '', newDataUrl: '', cleared: false }
+    }
+  };
+
+  function resetClaimPhotoSlots(row) {
+    claimPhotoState.slots = {
+      face: { existingUrl: (row && row.photoFaceUrl) || '', newDataUrl: '', cleared: false },
+      doc: { existingUrl: (row && row.photoDocUrl) || '', newDataUrl: '', cleared: false },
+      passengers: { existingUrl: (row && row.photoPassengerListUrl) || '', newDataUrl: '', cleared: false }
+    };
+    ['face', 'doc', 'passengers'].forEach(renderPhotoSlotPreview);
+  }
+
+  function renderPhotoSlotPreview(slot) {
+    const info = claimPhotoState.slots[slot];
+    const box = $(`#previewBox-${slot}`);
+    const clearBtn = $(`#btnClear-${slot}`);
+    if (!box) return;
+
+    const previewSrc = info.newDataUrl || (!info.cleared ? info.existingUrl : '');
+    if (previewSrc) {
+      const cap = PHOTO_SLOT_META[slot]?.title || 'ภาพหลักฐาน';
+      box.innerHTML = `<img src="${escapeHtml(previewSrc)}" alt="${escapeHtml(cap)}" data-lightbox="${escapeHtml(previewSrc)}" data-caption="${escapeHtml(cap)}" />`;
+      if (clearBtn) clearBtn.classList.remove('hidden');
+    } else {
+      box.innerHTML = `<span class="photo-empty-text">ยังไม่มีรูปภาพ</span>`;
+      if (clearBtn) clearBtn.classList.add('hidden');
+    }
+  }
+
+  function stopWebcam() {
+    if (claimPhotoState.stream) {
+      claimPhotoState.stream.getTracks().forEach((t) => t.stop());
+      claimPhotoState.stream = null;
+    }
+    const video = $('#webcamVideo');
+    if (video) video.srcObject = null;
+    const panel = $('#webcamPanel');
+    if (panel) panel.classList.add('hidden');
+    claimPhotoState.activeSlot = null;
+    $$('.photo-slot-card').forEach((c) => c.classList.remove('active-target'));
+  }
+
+  async function refreshWebcamDeviceList(currentDeviceId) {
+    const sel = $('#webcamDeviceSelect');
+    if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === 'videoinput');
+      if (cams.length <= 1) {
+        sel.classList.add('hidden');
+        return;
+      }
+      sel.classList.remove('hidden');
+      sel.innerHTML = cams.map((c, idx) => `
+        <option value="${escapeHtml(c.deviceId)}" ${c.deviceId === currentDeviceId ? 'selected' : ''}>
+          ${escapeHtml(c.label || `กล้องที่ ${idx + 1}`)}
+        </option>
+      `).join('');
+    } catch (e) {
+      sel.classList.add('hidden');
+    }
+  }
+
+  async function startWebcamForSlot(slot, deviceId = '') {
+    const meta = PHOTO_SLOT_META[slot];
+    if (!meta) return;
+
+    stopWebcam();
+    claimPhotoState.activeSlot = slot;
+    claimPhotoState.mirrored = meta.defaultMirror;
+
+    const panel = $('#webcamPanel');
+    const video = $('#webcamVideo');
+    const statusEl = $('#webcamStatusMsg');
+    const labelEl = $('#webcamTargetLabel');
+    if (!panel || !video) return;
+
+    labelEl.textContent = `📷 กำลังถ่าย: ${meta.title}`;
+    video.classList.toggle('mirrored', claimPhotoState.mirrored);
+    panel.classList.remove('hidden');
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = 'กำลังเปิดกล้องโน้ตบุ๊ก กรุณากดอนุญาต (Allow) หากเบราว์เซอร์สอบถาม...';
+
+    $$('.photo-slot-card').forEach((c) => {
+      c.classList.toggle('active-target', c.dataset.photoSlot === slot);
+    });
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      statusEl.textContent = 'เบราว์เซอร์นี้ไม่รองรับการเปิดกล้องสด (หรือไม่ได้เปิดผ่าน HTTPS) — กรุณาใช้ปุ่ม "📁 ไฟล์รูป" แทนครับ';
+      return;
+    }
+
+    try {
+      const videoConstraints = deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }
+        : { width: { ideal: 1280 }, height: { ideal: 960 } };
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+      claimPhotoState.stream = stream;
+      video.srcObject = stream;
+      await video.play();
+      statusEl.classList.add('hidden');
+
+      const activeTrack = stream.getVideoTracks()[0];
+      const activeDeviceId = activeTrack?.getSettings?.().deviceId || deviceId;
+      await refreshWebcamDeviceList(activeDeviceId);
+    } catch (err) {
+      statusEl.textContent = `ไม่สามารถเปิดกล้องได้ (${err.name || err.message}) — ตรวจสอบว่าอนุญาตสิทธิ์กล้องแล้ว หรือใช้ปุ่ม "📁 ไฟล์รูป" แทนครับ`;
+    }
+  }
+
+  function compressCanvasToJpeg(sourceEl, srcW, srcH, maxDim, quality, mirrorX = false) {
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const dstW = Math.max(1, Math.round(srcW * scale));
+    const dstH = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
+    if (mirrorX) {
+      ctx.translate(dstW, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(sourceEl, 0, 0, dstW, dstH);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  function captureCurrentWebcamFrame() {
+    const slot = claimPhotoState.activeSlot;
+    const video = $('#webcamVideo');
+    if (!slot || !video || !video.videoWidth || !video.videoHeight) {
+      showToast('กล้องยังไม่พร้อม กรุณารอภาพขึ้นสักครู่ครับ', 'error');
+      return;
+    }
+    const meta = PHOTO_SLOT_META[slot];
+    const dataUrl = compressCanvasToJpeg(
+      video,
+      video.videoWidth,
+      video.videoHeight,
+      meta.maxDim,
+      meta.quality,
+      claimPhotoState.mirrored
+    );
+    claimPhotoState.slots[slot].newDataUrl = dataUrl;
+    claimPhotoState.slots[slot].cleared = false;
+    renderPhotoSlotPreview(slot);
+    stopWebcam();
+    showToast(`ถ่ายภาพ "${meta.title}" เรียบร้อยแล้ว`, 'success');
+  }
+
+  function handlePhotoFileSelect(slot, file) {
+    if (!file) return;
+    const meta = PHOTO_SLOT_META[slot];
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const dataUrl = compressCanvasToJpeg(img, img.width, img.height, meta.maxDim, meta.quality, false);
+        claimPhotoState.slots[slot].newDataUrl = dataUrl;
+        claimPhotoState.slots[slot].cleared = false;
+        renderPhotoSlotPreview(slot);
+        showToast(`แนบภาพ "${meta.title}" เรียบร้อยแล้ว`, 'success');
+      };
+      img.onerror = () => showToast('ไม่สามารถอ่านไฟล์รูปภาพนี้ได้', 'error');
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function openLeaderClaimModal(id = '') {
+    const row = id ? state.adminData?.leaderBookings.find((r) => r.id === id) : null;
+    stopWebcam();
+
+    $('#claimModalTitle').textContent = row
+      ? `📸 บันทึกเบิกจ่ายค่ารถ & ถ่ายภาพ (${row.id} • ${row.fullName})`
+      : '📸 บันทึกเบิกจ่ายค่ารถ (คันใหม่หน้างาน)';
+
+    const docs = row ? parseLeaderDocs(row) : { baseStatus: 'ตรวจรับแล้ว', vanCopy: false, idCopy: false };
+
+    $('#clId').value = row ? row.id : '';
+    $('#clVehiclePlate').value = row?.vehiclePlate || '';
+    $('#clVanType').value = row?.vanType || 'รถตู้ 10 ที่นั่ง';
+    $('#clDriverName').value = row?.driverName || '';
+    $('#clDriverPhone').value = row?.driverPhone || '';
+    $('#clPickupPoint').value = row?.pickupPoint || '';
+    $('#clPassengerCount').value = row?.passengerCount ? String(row.passengerCount) : '';
+    $('#clFullName').value = row?.fullName || '';
+    $('#clPhone').value = row?.phone || '';
+    $('#clCoordinator').value = row?.coordinator || '';
+
+    const dayOpts = CFG.DAYS.map((d) => `<option value="${d.day}">${d.dateLabel}</option>`).join('');
+    $('#clDepartDate').innerHTML = dayOpts;
+    $('#clReturnDate').innerHTML = dayOpts;
+    $('#clDepartDate').value = String(row?.departDate || 27);
+    $('#clReturnDate').value = String(row?.returnDate || row?.departDate || 27);
+
+    const reimburseVal = row ? row.reimburse : 'เบิก';
+    $('#clReimburse').value = reimburseVal;
+    $('#clAmount').value = row ? String(Number(row.amount || 0)) : '';
+    $('#clAmount').disabled = reimburseVal !== 'เบิก';
+    $('#clDocStatus').value = docs.baseStatus || (reimburseVal === 'เบิก' ? 'ตรวจรับแล้ว' : 'ไม่ต้องเบิก');
+    $('#clDocVanCopy').checked = Boolean(docs.vanCopy);
+    $('#clDocIdCopy').checked = Boolean(docs.idCopy);
+    $('#clNote').value = row?.note || '';
+
+    resetClaimPhotoSlots(row);
+    $('#claimModal').classList.add('open');
+  }
+
+  async function handleClaimFormSubmit(e) {
+    e.preventDefault();
+    const id = $('#clId').value.trim();
+    const vehiclePlate = $('#clVehiclePlate').value.trim();
+    const vanType = $('#clVanType').value;
+    const driverName = $('#clDriverName').value.trim();
+    const driverPhone = $('#clDriverPhone').value.trim();
+    const pickupPoint = $('#clPickupPoint').value.trim();
+    const passengerCount = Number($('#clPassengerCount').value || 0);
+    const fullName = $('#clFullName').value.trim();
+    const phone = $('#clPhone').value.trim();
+    const coordinator = $('#clCoordinator').value.trim();
+    const departDate = Number($('#clDepartDate').value || 27);
+    const returnDate = Number($('#clReturnDate').value || departDate);
+    const reimburse = $('#clReimburse').value;
+    const amount = reimburse === 'เบิก' ? Number($('#clAmount').value || 0) : 0;
+    const baseStatus = $('#clDocStatus').value;
+    const vanCopy = $('#clDocVanCopy').checked;
+    const idCopy = $('#clDocIdCopy').checked;
+    const note = $('#clNote').value.trim();
+
+    if (!vehiclePlate || !driverName || !driverPhone || !pickupPoint || !fullName || !phone) {
+      showToast('กรุณากรอก ทะเบียนรถ, ชื่อ-เบอร์คนขับ, จุดออกรถ, และชื่อ-เบอร์ผู้นำรถ ให้ครบถ้วน', 'error');
+      return;
+    }
+    if (!passengerCount || passengerCount <= 0) {
+      showToast('กรุณาระบุจำนวนผู้โดยสาร (คน)', 'error');
+      return;
+    }
+    if (returnDate < departDate) {
+      showToast('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป', 'error');
+      return;
+    }
+    if (reimburse === 'เบิก' && amount > CFG.MAX_REIMBURSEMENT) {
+      showToast(`เบิกค่ารถได้สูงสุดไม่เกิน ${CFG.MAX_REIMBURSEMENT.toLocaleString()} บาท`, 'error');
+      return;
+    }
+
+    const docStatus = formatLeaderDocStatus(baseStatus, vanCopy, idCopy);
+    const btn = $('#btnSaveClaim');
+    btn.disabled = true;
+    btn.textContent = 'กำลังอัปโหลดรูปและบันทึกข้อมูล...';
+
+    try {
+      const updated = await apiPost({
+        action: 'adminSaveLeaderReimbursement',
+        pin: state.adminPin,
+        id,
+        vanType,
+        departDate,
+        returnDate,
+        fullName,
+        phone,
+        coordinator,
+        pickupPoint,
+        vehiclePlate,
+        driverName,
+        driverPhone,
+        passengerCount,
+        reimburse,
+        amount,
+        docStatus,
+        note,
+        photoFaceData: claimPhotoState.slots.face.newDataUrl || '',
+        photoDocData: claimPhotoState.slots.doc.newDataUrl || '',
+        photoPassengerListData: claimPhotoState.slots.passengers.newDataUrl || '',
+        photoFaceClear: claimPhotoState.slots.face.cleared,
+        photoDocClear: claimPhotoState.slots.doc.cleared,
+        photoPassengerListClear: claimPhotoState.slots.passengers.cleared
+      });
+      state.adminData = updated;
+      state.publicSummary = updated.summary;
+      closeModal('#claimModal');
+      renderHome();
+      renderAdminDashboard();
+      showToast('บันทึกข้อมูลเบิกจ่ายและรูปภาพหลักฐานเรียบร้อยแล้ว', 'success');
+    } catch (err) {
+      if (String(err.message || '').includes('Unknown POST action')) {
+        showToast('กรุณานำโค้ดล่าสุดในไฟล์ gas/Code.gs ไปวางใน Apps Script แล้วกด Deploy → New version (อนุญาตสิทธิ์ Google Drive) ก่อนครับ', 'error');
+      } else {
+        showToast(err.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 บันทึกข้อมูลเบิกจ่ายและรูปภาพ';
+    }
+  }
+
   function closeModal(selector) {
+    if (selector === '#claimModal') {
+      stopWebcam();
+    }
     $(selector).classList.remove('open');
   }
 
@@ -1666,6 +2077,29 @@
       const delCentralBtn = e.target.closest('[data-del-central]');
       if (delCentralBtn) {
         deleteCentralBooking(delCentralBtn.dataset.delCentral);
+        return;
+      }
+
+      const claimLeaderBtn = e.target.closest('[data-claim-leader]');
+      if (claimLeaderBtn) {
+        openLeaderClaimModal(claimLeaderBtn.dataset.claimLeader);
+        return;
+      }
+
+      const openCamBtn = e.target.closest('[data-open-cam]');
+      if (openCamBtn) {
+        startWebcamForSlot(openCamBtn.dataset.openCam);
+        return;
+      }
+
+      const clearSlotBtn = e.target.closest('[data-clear-slot]');
+      if (clearSlotBtn) {
+        const slot = clearSlotBtn.dataset.clearSlot;
+        if (claimPhotoState.slots[slot]) {
+          claimPhotoState.slots[slot].newDataUrl = '';
+          claimPhotoState.slots[slot].cleared = true;
+          renderPhotoSlotPreview(slot);
+        }
         return;
       }
 
@@ -1781,7 +2215,49 @@
       const idChk = e.target.closest('[data-leader-check-id]');
       if (idChk) {
         toggleLeaderDocCheckbox(idChk.dataset.leaderCheckId, 'id', idChk.checked);
+        return;
       }
+      const fileInput = e.target.closest('[data-file-slot]');
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        handlePhotoFileSelect(fileInput.dataset.fileSlot, fileInput.files[0]);
+        fileInput.value = '';
+      }
+    });
+
+    // Admin Leader Reimbursement & Webcam controls
+    $('#btnNewLeaderClaim')?.addEventListener('click', () => openLeaderClaimModal(''));
+    $('#claimForm')?.addEventListener('submit', handleClaimFormSubmit);
+    $('#btnCancelClaim')?.addEventListener('click', () => closeModal('#claimModal'));
+    $('#btnCloseClaim')?.addEventListener('click', () => closeModal('#claimModal'));
+    $('#claimModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'claimModal') closeModal('#claimModal');
+    });
+    $('#btnCapturePhoto')?.addEventListener('click', captureCurrentWebcamFrame);
+    $('#btnStopWebcam')?.addEventListener('click', stopWebcam);
+    $('#btnToggleMirror')?.addEventListener('click', () => {
+      claimPhotoState.mirrored = !claimPhotoState.mirrored;
+      $('#webcamVideo')?.classList.toggle('mirrored', claimPhotoState.mirrored);
+    });
+    $('#webcamDeviceSelect')?.addEventListener('change', (e) => {
+      if (claimPhotoState.activeSlot) {
+        startWebcamForSlot(claimPhotoState.activeSlot, e.target.value);
+      }
+    });
+    $('#clReimburse')?.addEventListener('change', (e) => {
+      const isYes = e.target.value === 'เบิก';
+      const amtEl = $('#clAmount');
+      if (amtEl) {
+        amtEl.disabled = !isYes;
+        if (!isYes) amtEl.value = '0';
+      }
+      const statusEl = $('#clDocStatus');
+      if (statusEl && !isYes) statusEl.value = 'ไม่ต้องเบิก';
+      if (statusEl && isYes && statusEl.value === 'ไม่ต้องเบิก') statusEl.value = 'รอรับเอกสาร';
+    });
+    $('#clDepartDate')?.addEventListener('change', (e) => {
+      const d = Number(e.target.value);
+      const retEl = $('#clReturnDate');
+      if (retEl && Number(retEl.value) < d) retEl.value = String(d);
     });
 
     // Admin settings form (เปลี่ยนหัวเว็บและแม่แบบงานบุญ)
@@ -1879,16 +2355,26 @@
     $('#btnExportLeaderCsv').addEventListener('click', () => {
       if (!state.adminData) return;
       downloadCsv(
-        'รายงานผู้นำรถ_21-27ธค69.csv',
-        ['ID', 'ประเภทรถ', 'วันที่ไป', 'วันที่กลับ', 'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก', 'สำเนารถตู้', 'สำเนาบัตรประชาชน/ใบขับขี่', 'สถานะเอกสาร', 'หมายเหตุ'],
+        'รายงานผู้นำรถ_เบิกจ่าย_21-27ธค69.csv',
+        [
+          'ID', 'ประเภทรถ', 'ทะเบียนรถ', 'จำนวนผู้โดยสาร', 'วันที่ไป', 'วันที่กลับ',
+          'ชื่อผู้นำรถ', 'เบอร์โทรผู้นำรถ', 'ชื่อคนขับขี่', 'เบอร์โทรคนขับขี่',
+          'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก',
+          'สำเนารถตู้', 'สำเนาบัตรประชาชน/ใบขับขี่', 'สถานะเอกสาร',
+          'รูปหน้าผู้มาเบิก', 'รูปสำเนารถ/บัตร', 'รูปใบรายชื่อสาธุชน', 'หมายเหตุ'
+        ],
         state.adminData.leaderBookings.map((r) => {
           const docs = parseLeaderDocs(r);
           return [
-            r.id, r.vanType, r.departDate, r.returnDate, r.fullName, r.phone, r.coordinator, r.pickupPoint,
-            r.reimburse, r.amount, r.plaqueLevel,
+            r.id, r.vanType, r.vehiclePlate || '', r.passengerCount || '',
+            r.departDate, r.returnDate, r.fullName, r.phone,
+            r.driverName || '', r.driverPhone || '',
+            r.coordinator, r.pickupPoint, r.reimburse, r.amount, r.plaqueLevel,
             docs.vanCopy ? 'มีแล้ว' : 'ยังไม่มี',
             docs.idCopy ? 'มีแล้ว' : 'ยังไม่มี',
-            docs.baseStatus, r.note
+            docs.baseStatus,
+            r.photoFaceUrl || '', r.photoDocUrl || '', r.photoPassengerListUrl || '',
+            r.note
           ];
         })
       );
@@ -1924,6 +2410,7 @@
         closeModal('#lightboxModal');
         closeModal('#receiptModal');
         closeModal('#editModal');
+        closeModal('#claimModal');
       }
     });
   }

@@ -26,6 +26,7 @@ const CONFIG = {
     DISPLAY_LEADER: 'ผู้นำรถ',
     DISPLAY_CENTRAL_PREFIX: 'รถส่วนกลาง '
   },
+  PHOTO_FOLDER_NAME: 'รูปเบิกจ่ายค่ารถ_สมโภชพระประธาน',
   DAYS: [21, 22, 23, 24, 25, 26, 27],
   DEPARTURE_TIMES: {
     21: '14.00 น.',
@@ -143,6 +144,13 @@ function doPost(e) {
         });
       }
 
+      if (action === 'adminSaveLeaderReimbursement') {
+        return withLock(function () {
+          const updated = handleAdminSaveLeaderReimbursement(ss, payload);
+          return jsonResponse({ ok: true, data: updated });
+        });
+      }
+
       if (action === 'adminDeleteLeader') {
         return withLock(function () {
           handleAdminDeleteLeader(ss, payload.id);
@@ -235,14 +243,20 @@ function ensureDbSheets(ss) {
     ]);
   }
 
+  const leaderHeaders = [
+    'ID', 'วันที่บันทึก', 'ประเภทรถ', 'วันที่เดินทางไป', 'วันที่เดินทางกลับ',
+    'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิกค่ารถ',
+    'จำนวนเงินเบิก', 'สิทธิ์แผ่นจารึก', 'สถานะเอกสาร', 'หมายเหตุ', 'สถานะ',
+    'ทะเบียนรถ', 'ชื่อคนขับขี่', 'เบอร์โทรคนขับขี่', 'จำนวนผู้โดยสาร',
+    'รูปหน้าผู้มาเบิก', 'รูปสำเนารถ/บัตร', 'รูปใบรายชื่อสาธุชน'
+  ];
+
   let leader = ss.getSheetByName(CONFIG.SHEETS.DB_LEADER);
   if (!leader) {
     leader = ss.insertSheet(CONFIG.SHEETS.DB_LEADER);
-    leader.appendRow([
-      'ID', 'วันที่บันทึก', 'ประเภทรถ', 'วันที่เดินทางไป', 'วันที่เดินทางกลับ',
-      'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิกค่ารถ',
-      'จำนวนเงินเบิก', 'สิทธิ์แผ่นจารึก', 'สถานะเอกสาร', 'หมายเหตุ', 'สถานะ'
-    ]);
+    leader.appendRow(leaderHeaders);
+  } else if (leader.getLastColumn() < leaderHeaders.length || !cleanStr(leader.getRange(1, 16).getValue())) {
+    leader.getRange(1, 1, 1, leaderHeaders.length).setValues([leaderHeaders]);
   }
   return { central: central, leader: leader };
 }
@@ -370,7 +384,7 @@ function readLeaderRows(ss) {
   const sheet = ensureDbSheets(ss).leader;
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 15).getValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 22).getValues();
   const rows = [];
   for (let i = 0; i < values.length; i++) {
     const r = values[i];
@@ -391,7 +405,14 @@ function readLeaderRows(ss) {
       plaqueLevel: cleanStr(r[11]),
       docStatus: cleanStr(r[12]) || 'รอรับเอกสาร',
       note: cleanStr(r[13]),
-      status: cleanStr(r[14]) || 'active'
+      status: cleanStr(r[14]) || 'active',
+      vehiclePlate: cleanStr(r[15]),
+      driverName: cleanStr(r[16]),
+      driverPhone: cleanStr(r[17]),
+      passengerCount: Number(r[18]) || 0,
+      photoFaceUrl: cleanStr(r[19]),
+      photoDocUrl: cleanStr(r[20]),
+      photoPassengerListUrl: cleanStr(r[21])
     });
   }
   return rows;
@@ -568,7 +589,8 @@ function handleBookLeader(ss, payload) {
   sheet.appendRow([
     id, timestamp, vanType, departDate, returnDate,
     fullName, "'" + phone, coordinator, pickupPoint, reimburse,
-    amount, plaqueLevel, docStatus, note, 'active'
+    amount, plaqueLevel, docStatus, note, 'active',
+    '', '', '', '', '', '', ''
   ]);
 
   syncLeaderDisplaySheet(ss);
@@ -638,6 +660,129 @@ function handleAdminDeleteCentral(ss, id) {
   syncCentralDisplaySheet(ss, target.departDate);
 }
 
+function getOrCreatePhotoFolder() {
+  const folderName = CONFIG.PHOTO_FOLDER_NAME || 'รูปเบิกจ่ายค่ารถ_สมโภชพระประธาน';
+  const it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) {
+    return it.next();
+  }
+  return DriveApp.createFolder(folderName);
+}
+
+function saveReimbursementPhoto(dataUrl, fileBaseName) {
+  const raw = cleanStr(dataUrl);
+  if (!raw || raw.indexOf('data:image/') !== 0) {
+    return '';
+  }
+  const match = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error('รูปแบบไฟล์รูปภาพไม่ถูกต้อง');
+  }
+  const mimeType = match[1];
+  const base64Body = match[2];
+  const ext = mimeType.indexOf('png') !== -1 ? 'png' : 'jpg';
+  const bytes = Utilities.base64Decode(base64Body);
+  const safeName = cleanStr(fileBaseName).replace(/[\\/:*?"<>|]+/g, '_') + '.' + ext;
+  const blob = Utilities.newBlob(bytes, mimeType, safeName);
+  const folder = getOrCreatePhotoFolder();
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
+}
+
+function resolvePhotoSlot(existingUrl, newDataUrl, clearFlag, fileBaseName) {
+  if (newDataUrl && String(newDataUrl).indexOf('data:image/') === 0) {
+    return saveReimbursementPhoto(newDataUrl, fileBaseName);
+  }
+  if (clearFlag) {
+    return '';
+  }
+  return cleanStr(existingUrl);
+}
+
+function handleAdminSaveLeaderReimbursement(ss, payload) {
+  const sheet = ensureDbSheets(ss).leader;
+  const rows = readLeaderRows(ss);
+  const incomingId = cleanStr(payload.id);
+  const target = incomingId ? rows.find(function (r) { return r.id === incomingId; }) : null;
+
+  const vanType = cleanStr(payload.vanType != null ? payload.vanType : (target ? target.vanType : 'รถตู้ 10 ที่นั่ง')) || 'รถตู้ 10 ที่นั่ง';
+  const departDate = Number(payload.departDate || (target ? target.departDate : 27));
+  const returnDate = Number(payload.returnDate || (target ? target.returnDate : departDate));
+  if (returnDate < departDate) throw new Error('วันที่เดินทางกลับต้องไม่ก่อนวันที่เดินทางไป');
+
+  const fullName = cleanStr(payload.fullName != null ? payload.fullName : (target ? target.fullName : ''));
+  const phone = cleanStr(payload.phone != null ? payload.phone : (target ? target.phone : ''));
+  const coordinator = cleanStr(payload.coordinator != null ? payload.coordinator : (target ? target.coordinator : ''));
+  const pickupPoint = cleanStr(payload.pickupPoint != null ? payload.pickupPoint : (target ? target.pickupPoint : ''));
+  const vehiclePlate = cleanStr(payload.vehiclePlate != null ? payload.vehiclePlate : (target ? target.vehiclePlate : ''));
+  const driverName = cleanStr(payload.driverName != null ? payload.driverName : (target ? target.driverName : ''));
+  const driverPhone = cleanStr(payload.driverPhone != null ? payload.driverPhone : (target ? target.driverPhone : ''));
+  const passengerCount = Number(payload.passengerCount != null ? payload.passengerCount : (target ? target.passengerCount : 0)) || 0;
+
+  if (!fullName) throw new Error('กรุณากรอกชื่อผู้นำรถ');
+  if (!pickupPoint) throw new Error('กรุณากรอกจุดออกรถ');
+
+  const reimburse = cleanStr(payload.reimburse != null ? payload.reimburse : (target ? target.reimburse : 'เบิก')) === 'เบิก' ? 'เบิก' : 'ไม่เบิก';
+  let amount = reimburse === 'เบิก' ? Number(payload.amount != null ? payload.amount : (target ? target.amount : 0)) : 0;
+  const maxReimburse = readSettings(ss).maxReimbursement || CONFIG.MAX_REIMBURSEMENT;
+  if (reimburse === 'เบิก' && amount > maxReimburse) {
+    throw new Error('เบิกค่ารถได้ไม่เกิน ' + maxReimburse.toLocaleString() + ' บาท');
+  }
+  const plaqueLevel = reimburse === 'เบิก' ? 'แผ่นจารึกระดับ 1,000' : 'แผ่นจารึกระดับ 3,000';
+  const docStatus = cleanStr(payload.docStatus != null ? payload.docStatus : (target ? target.docStatus : (reimburse === 'เบิก' ? 'ตรวจรับแล้ว' : 'ไม่ต้องเบิก')));
+  const note = cleanStr(payload.note != null ? payload.note : (target ? target.note : ''));
+
+  const id = target ? target.id : ('LD-' + ('000' + (rows.length + 1)).slice(-3));
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmmss');
+  const platePart = vehiclePlate ? ('_' + vehiclePlate) : '';
+
+  const photoFaceUrl = resolvePhotoSlot(
+    target ? target.photoFaceUrl : '',
+    payload.photoFaceData,
+    Boolean(payload.photoFaceClear),
+    id + platePart + '_face_' + stamp
+  );
+  const photoDocUrl = resolvePhotoSlot(
+    target ? target.photoDocUrl : '',
+    payload.photoDocData,
+    Boolean(payload.photoDocClear),
+    id + platePart + '_doc_' + stamp
+  );
+  const photoPassengerListUrl = resolvePhotoSlot(
+    target ? target.photoPassengerListUrl : '',
+    payload.photoPassengerListData,
+    Boolean(payload.photoPassengerListClear),
+    id + platePart + '_passengers_' + stamp
+  );
+
+  const safePhone = phone ? ("'" + phone.replace(/^'+/, '')) : '';
+  const safeDriverPhone = driverPhone ? ("'" + driverPhone.replace(/^'+/, '')) : '';
+
+  if (target) {
+    sheet.getRange(target.rowNumber, 3, 1, 12).setValues([[
+      vanType, departDate, returnDate, fullName, safePhone, coordinator,
+      pickupPoint, reimburse, amount, plaqueLevel, docStatus, note
+    ]]);
+    sheet.getRange(target.rowNumber, 16, 1, 7).setValues([[
+      vehiclePlate, driverName, safeDriverPhone, passengerCount || '',
+      photoFaceUrl, photoDocUrl, photoPassengerListUrl
+    ]]);
+  } else {
+    const timestamp = formatThaiTimestamp(new Date());
+    sheet.appendRow([
+      id, timestamp, vanType, departDate, returnDate,
+      fullName, safePhone, coordinator, pickupPoint, reimburse,
+      amount, plaqueLevel, docStatus, note, 'active',
+      vehiclePlate, driverName, safeDriverPhone, passengerCount || '',
+      photoFaceUrl, photoDocUrl, photoPassengerListUrl
+    ]);
+  }
+
+  syncLeaderDisplaySheet(ss);
+  return buildAdminData(ss);
+}
+
 function handleAdminUpdateLeader(ss, payload) {
   const id = cleanStr(payload.id);
   const rows = readLeaderRows(ss);
@@ -662,9 +807,10 @@ function handleAdminUpdateLeader(ss, payload) {
   const docStatus = cleanStr(payload.docStatus != null ? payload.docStatus : target.docStatus);
   const note = cleanStr(payload.note != null ? payload.note : target.note);
 
+  const safePhone = phone ? ("'" + phone.replace(/^'+/, '')) : '';
   const sheet = ensureDbSheets(ss).leader;
   sheet.getRange(target.rowNumber, 3, 1, 12).setValues([[
-    vanType, departDate, returnDate, fullName, phone, coordinator,
+    vanType, departDate, returnDate, fullName, safePhone, coordinator,
     pickupPoint, reimburse, amount, plaqueLevel, docStatus, note
   ]]);
 

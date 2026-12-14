@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -554,17 +554,22 @@
 
         <!-- Tab 3: Leader Vehicles -->
         <div id="admin-tab-leader" class="admin-tab-panel hidden">
-          <div class="filter-row">
-            <select id="filterLeaderDay" class="input">
-              <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
-            </select>
-            <select id="filterLeaderReimburse" class="input">
-              <option value="all">ทั้งหมด (เบิก / ไม่เบิก)</option>
-              <option value="เบิก">เฉพาะขอเบิกค่ารถ</option>
-              <option value="ไม่เบิก">เฉพาะไม่เบิกค่ารถ</option>
-            </select>
-            <input id="filterLeaderSearch" type="search" class="input" placeholder="ค้นหาชื่อ, จุดออกรถ, ผู้ประสานงาน..." style="min-width: 240px;" />
-            <button type="button" id="btnExportLeaderCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ผู้นำรถ</button>
+          <div class="filter-row" style="justify-content: space-between;">
+            <div class="filter-row" style="margin-bottom: 0;">
+              <select id="filterLeaderDay" class="input">
+                <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
+              </select>
+              <select id="filterLeaderReimburse" class="input">
+                <option value="all">ทั้งหมด (เบิก / ไม่เบิก)</option>
+                <option value="เบิก">เฉพาะขอเบิกค่ารถ</option>
+                <option value="ไม่เบิก">เฉพาะไม่เบิกค่ารถ</option>
+              </select>
+              <input id="filterLeaderSearch" type="search" class="input" placeholder="ค้นหาชื่อ, ทะเบียนรถ, คนขับ, จุดออกรถ..." style="min-width: 240px;" />
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="btnNewLeaderClaim" class="btn btn-primary btn-sm">📸 + บันทึกเบิกจ่ายค่ารถ (คันใหม่)</button>
+              <button type="button" id="btnExportLeaderCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ผู้นำรถ</button>
+            </div>
           </div>
 
           <div class="table-wrap">
@@ -572,14 +577,13 @@
               <thead>
                 <tr>
                   <th>วันที่ไป–กลับ</th>
-                  <th>ประเภทรถ</th>
+                  <th>ประเภทรถ / ทะเบียน / ผู้โดยสาร</th>
                   <th>ผู้นำรถ / เบอร์โทร</th>
-                  <th>ผู้ประสานงาน</th>
+                  <th>คนขับขี่ / เบอร์โทร</th>
                   <th>จุดออกรถ</th>
                   <th>การเบิก / จำนวนเงิน</th>
-                  <th>สิทธิ์แผ่นจารึก</th>
-                  <th style="text-align: center;">สำเนารถตู้</th>
-                  <th style="text-align: center;">บัตร ปชช./ใบขับขี่</th>
+                  <th style="text-align: center;">เอกสาร</th>
+                  <th>รูปหลักฐาน (หน้า / สำเนา / รายชื่อ)</th>
                   <th>สถานะเอกสาร</th>
                   <th>จัดการ</th>
                 </tr>
@@ -725,10 +729,212 @@
     </div>
   </div>
 
+  <!-- Admin Leader Reimbursement & Webcam Capture Modal -->
+  <div id="claimModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-wide">
+      <button type="button" class="modal-close" id="btnCloseClaim" aria-label="ปิด">✕</button>
+      <div class="section-eyebrow">Admin • เบิกจ่ายค่ารถ &amp; ถ่ายภาพหลักฐาน</div>
+      <h3 id="claimModalTitle" style="color: var(--maroon); margin-bottom: 14px;">📸 บันทึกการเบิกจ่ายค่ารถ</h3>
+
+      <!-- Shared Live Webcam Panel (Hidden until Admin clicks เปิดกล้อง) -->
+      <div id="webcamPanel" class="webcam-panel hidden">
+        <div class="webcam-header">
+          <div>
+            <strong id="webcamTargetLabel">📷 กำลังเปิดกล้อง...</strong>
+            <div class="field-hint">จัดเฟรมภาพให้ชัดเจน แล้วกดปุ่ม "ถ่ายภาพนี้" ด้านล่าง</div>
+          </div>
+          <div class="webcam-controls-top">
+            <select id="webcamDeviceSelect" class="input" style="padding: 6px 10px; font-size: 0.84rem; width: auto; max-width: 220px;" title="เลือกกล้อง"></select>
+            <button type="button" id="btnToggleMirror" class="btn btn-outline btn-sm" title="สลับกลับด้านภาพ">🪞 กลับด้าน</button>
+            <button type="button" id="btnStopWebcam" class="btn btn-danger-soft btn-sm">✖ ปิดกล้อง</button>
+          </div>
+        </div>
+        <div class="webcam-stage">
+          <video id="webcamVideo" autoplay playsinline muted></video>
+          <div id="webcamStatusMsg" class="webcam-status hidden"></div>
+        </div>
+        <div class="webcam-actions">
+          <button type="button" id="btnCapturePhoto" class="btn btn-primary">📸 กดถ่ายภาพนี้</button>
+        </div>
+      </div>
+
+      <form id="claimForm" novalidate>
+        <input type="hidden" id="clId" name="id" />
+
+        <div class="claim-section-title">1. ข้อมูลรถ คนขับ และผู้นำรถ</div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="clVehiclePlate">ทะเบียนรถ <span class="req">*</span></label>
+            <input id="clVehiclePlate" name="vehiclePlate" type="text" class="input" placeholder="เช่น ฮข 1234 กทม." required />
+          </div>
+
+          <div class="field">
+            <label for="clVanType">ประเภทรถ <span class="req">*</span></label>
+            <select id="clVanType" name="vanType" class="input" required>
+              <option value="รถตู้ 10 ที่นั่ง">รถตู้ 10 ที่นั่ง</option>
+              <option value="รถตู้ 15 ที่นั่ง">รถตู้ 15 ที่นั่ง</option>
+              <option value="รถตู้ VIP">รถตู้ VIP</option>
+              <option value="รถบัส">รถบัส</option>
+              <option value="รถส่วนตัว">รถส่วนตัว</option>
+              <option value="อื่นๆ">อื่นๆ</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="clDriverName">ชื่อคนขับขี่ <span class="req">*</span></label>
+            <input id="clDriverName" name="driverName" type="text" class="input" placeholder="ชื่อ-นามสกุล คนขับรถ" required />
+          </div>
+
+          <div class="field">
+            <label for="clDriverPhone">เบอร์โทรคนขับขี่ <span class="req">*</span></label>
+            <input id="clDriverPhone" name="driverPhone" type="tel" class="input" placeholder="เช่น 081-234-5678" required />
+          </div>
+
+          <div class="field">
+            <label for="clPickupPoint">จุดออกรถ <span class="req">*</span></label>
+            <input id="clPickupPoint" name="pickupPoint" type="text" class="input" placeholder="เช่น ศูนย์ปฏิบัติธรรมบางซื่อ / คลองเตย" required />
+          </div>
+
+          <div class="field">
+            <label for="clPassengerCount">จำนวนผู้โดยสาร (คน) <span class="req">*</span></label>
+            <input id="clPassengerCount" name="passengerCount" type="number" min="1" max="100" class="input" placeholder="เช่น 10" required />
+          </div>
+
+          <div class="field">
+            <label for="clFullName">ชื่อผู้นำรถ <span class="req">*</span></label>
+            <input id="clFullName" name="fullName" type="text" class="input" placeholder="ชื่อ-นามสกุล ผู้นำรถ" required />
+          </div>
+
+          <div class="field">
+            <label for="clPhone">เบอร์โทรผู้นำรถ <span class="req">*</span></label>
+            <input id="clPhone" name="phone" type="tel" class="input" placeholder="เช่น 089-123-4567" required />
+          </div>
+
+          <div class="field">
+            <label for="clCoordinator">ผู้ประสานงาน</label>
+            <input id="clCoordinator" name="coordinator" type="text" class="input" placeholder="ชื่อผู้ประสานงาน (ถ้ามี)" />
+          </div>
+
+          <div class="field">
+            <label>วันที่เดินทางไป – กลับ</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <select id="clDepartDate" name="departDate" class="input"></select>
+              <select id="clReturnDate" name="returnDate" class="input"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="claim-section-title" style="margin-top: 18px;">2. การเบิกจ่ายและเอกสาร</div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="clReimburse">การเบิกค่ารถ</label>
+            <select id="clReimburse" name="reimburse" class="input">
+              <option value="เบิก">เบิกค่ารถ</option>
+              <option value="ไม่เบิก">ไม่เบิกค่ารถ</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="clAmount">จำนวนเงินเบิก (บาท)</label>
+            <input id="clAmount" name="amount" type="number" min="0" max="10000" step="50" class="input" placeholder="ไม่เกิน 3,000 บาท" />
+          </div>
+
+          <div class="field">
+            <label for="clDocStatus">สถานะการเบิกจ่าย</label>
+            <select id="clDocStatus" name="docStatus" class="input">
+              <option value="รอรับเอกสาร">รอรับเอกสาร</option>
+              <option value="ตรวจรับแล้ว">ตรวจรับแล้ว</option>
+              <option value="เบิกจ่ายแล้ว">เบิกจ่ายแล้ว</option>
+              <option value="ไม่ต้องเบิก">ไม่ต้องเบิก</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>เช็กเอกสารตัวจริง</label>
+            <div style="display: flex; gap: 14px; align-items: center; min-height: 44px; flex-wrap: wrap;">
+              <label class="admin-doc-check"><input type="checkbox" id="clDocVanCopy" name="docVanCopy" /> <span>สำเนารถตู้</span></label>
+              <label class="admin-doc-check"><input type="checkbox" id="clDocIdCopy" name="docIdCopy" /> <span>บัตร ปชช./ใบขับขี่</span></label>
+            </div>
+          </div>
+
+          <div class="field full">
+            <label for="clNote">หมายเหตุเพิ่มเติม</label>
+            <input id="clNote" name="note" type="text" class="input" placeholder="หมายเหตุ (ถ้ามี)" />
+          </div>
+        </div>
+
+        <div class="claim-section-title" style="margin-top: 18px;">3. ถ่ายภาพหลักฐาน (ใช้กล้องโน้ตบุ๊ก หรือเลือกไฟล์รูป)</div>
+        <div class="photo-slots-grid">
+          <!-- Slot 1: Face -->
+          <div class="photo-slot-card" data-photo-slot="face">
+            <div class="photo-slot-head">
+              <strong>1. 👤 รูปหน้าผู้มาเบิก</strong>
+              <span class="field-hint">ถ่ายภาพใบหน้าผู้มารับเงิน</span>
+            </div>
+            <div class="photo-preview-box" id="previewBox-face">
+              <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
+            </div>
+            <div class="photo-slot-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-open-cam="face">📷 เปิดกล้อง</button>
+              <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+                📁 ไฟล์รูป
+                <input type="file" accept="image/*" data-file-slot="face" hidden />
+              </label>
+              <button type="button" class="btn btn-danger-soft btn-sm hidden" data-clear-slot="face" id="btnClear-face">🗑️ ลบ</button>
+            </div>
+          </div>
+
+          <!-- Slot 2: Vehicle registration / ID card -->
+          <div class="photo-slot-card" data-photo-slot="doc">
+            <div class="photo-slot-head">
+              <strong>2. 📄 สำเนารถ / บัตร ปชช.</strong>
+              <span class="field-hint">ถ่ายสำเนาทะเบียนรถ หรือบัตร</span>
+            </div>
+            <div class="photo-preview-box" id="previewBox-doc">
+              <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
+            </div>
+            <div class="photo-slot-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-open-cam="doc">📷 เปิดกล้อง</button>
+              <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+                📁 ไฟล์รูป
+                <input type="file" accept="image/*" data-file-slot="doc" hidden />
+              </label>
+              <button type="button" class="btn btn-danger-soft btn-sm hidden" data-clear-slot="doc" id="btnClear-doc">🗑️ ลบ</button>
+            </div>
+          </div>
+
+          <!-- Slot 3: Handwritten passenger list -->
+          <div class="photo-slot-card" data-photo-slot="passengers">
+            <div class="photo-slot-head">
+              <strong>3. 📝 รายชื่อสาธุชน (กระดาษ)</strong>
+              <span class="field-hint">ถ่ายภาพใบรายชื่อสาธุชนที่มา</span>
+            </div>
+            <div class="photo-preview-box" id="previewBox-passengers">
+              <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
+            </div>
+            <div class="photo-slot-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-open-cam="passengers">📷 เปิดกล้อง</button>
+              <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+                📁 ไฟล์รูป
+                <input type="file" accept="image/*" data-file-slot="passengers" hidden />
+              </label>
+              <button type="button" class="btn btn-danger-soft btn-sm hidden" data-clear-slot="passengers" id="btnClear-passengers">🗑️ ลบ</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" id="btnCancelClaim" class="btn btn-outline">ยกเลิก</button>
+          <button type="submit" id="btnSaveClaim" class="btn btn-primary">💾 บันทึกข้อมูลเบิกจ่ายและรูปภาพ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
