@@ -2092,6 +2092,294 @@
 
   let voucherItems = [];
   let voucherAmountTextManual = false;
+  let voucherSelectedLeaderId = '__new__';
+  let voucherItemManualEdited = false;
+  const VOUCHER_PROFILE_STORAGE_KEY = 'van_prompt_voucher_profiles_v1';
+
+  function loadVoucherProfiles() {
+    try {
+      const raw = localStorage.getItem(VOUCHER_PROFILE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveVoucherProfile(key, v) {
+    if (!key || key === '__new__') return;
+    try {
+      const map = loadVoucherProfiles();
+      map[key] = {
+        taxId: v.taxId,
+        houseNo: v.houseNo,
+        moo: v.moo,
+        road: v.road,
+        subdistrict: v.subdistrict,
+        district: v.district,
+        province: v.province,
+        payerSign: v.payerSign
+      };
+      localStorage.setItem(VOUCHER_PROFILE_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
+  function formatVehicleOptionLabel(r) {
+    const platePart = r.vehiclePlate
+      ? `🚘 ${r.vehiclePlate}`
+      : `📋 ${r.id} (ยังไม่ระบุทะเบียน)`;
+    const personPart = r.driverName
+      ? `${r.driverName} (ผู้นำรถ: ${r.fullName})`
+      : r.fullName;
+    const amtPart = r.reimburse === 'เบิก' && Number(r.amount) > 0
+      ? `${Number(r.amount).toLocaleString()} บ.`
+      : 'ไม่เบิก';
+    return `${platePart} — ${personPart} • ${r.vanType || ''} • ${amtPart}`;
+  }
+
+  function populateVoucherVehicleSelect(selectedId = '__new__', searchQuery = '') {
+    const sel = $('#vcVehicleSelect');
+    if (!sel) return;
+    const allLeaders = (state.adminData?.leaderBookings || []).slice();
+    // Sort: vehicles with plate first, then by departDate & id
+    allLeaders.sort((a, b) => {
+      const hasA = a.vehiclePlate ? 0 : 1;
+      const hasB = b.vehiclePlate ? 0 : 1;
+      if (hasA !== hasB) return hasA - hasB;
+      return String(a.vehiclePlate || a.id).localeCompare(String(b.vehiclePlate || b.id), 'th');
+    });
+
+    const q = (searchQuery || '').trim().toLowerCase();
+    const matched = q
+      ? allLeaders.filter((r) => {
+          const hay = `${r.vehiclePlate || ''} ${r.driverName || ''} ${r.driverPhone || ''} ${r.fullName || ''} ${r.phone || ''} ${r.pickupPoint || ''} ${r.vanType || ''} ${r.id || ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : allLeaders;
+
+    const optionsHtml = [
+      `<option value="__new__">➕ กรอกข้อมูลใหม่ / คันที่ยังไม่ได้ลงทะเบียน</option>`,
+      ...matched.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(formatVehicleOptionLabel(r))}</option>`)
+    ];
+    sel.innerHTML = optionsHtml.join('');
+
+    if (q && matched.length === 1) {
+      sel.value = matched[0].id;
+      if (voucherSelectedLeaderId !== matched[0].id) {
+        applyVehicleRowToVoucher(matched[0]);
+      }
+      return;
+    }
+
+    const exists = selectedId && selectedId !== '__new__' && matched.some((r) => r.id === selectedId);
+    sel.value = exists ? selectedId : '__new__';
+  }
+
+  function toggleNewVehicleBox(show) {
+    const box = $('#vcNewVehicleBox');
+    if (box) box.classList.toggle('hidden', !show);
+  }
+
+  function syncNewVehicleToVoucherLines() {
+    if (voucherSelectedLeaderId !== '__new__' || voucherItemManualEdited) return;
+    const plate = $('#vcNewPlate')?.value.trim() || '';
+    const vanType = $('#vcNewVanType')?.value || '';
+    const pickup = $('#vcNewPickup')?.value.trim() || '';
+    const pax = Number($('#vcNewPax')?.value || 0);
+    const leaderName = $('#vcNewLeaderName')?.value.trim() || '';
+
+    const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
+    if (vanType) parts.push(`(${vanType})`);
+    if (plate) parts.push(`ทะเบียน ${plate}`);
+
+    const currentAmt = voucherItems[0]?.amount ?? '';
+    voucherItems = [{ desc: parts.join(' '), amount: currentAmt }];
+
+    const detailParts = [];
+    if (pickup) detailParts.push(`จุดออกรถ: ${pickup}`);
+    if (pax > 0) detailParts.push(`ผู้โดยสาร ${pax} คน`);
+    if (leaderName) detailParts.push(`ผู้นำรถ: ${leaderName}`);
+    if (detailParts.length > 0) {
+      voucherItems.push({ desc: detailParts.join(' • '), amount: '' });
+    }
+
+    renderVoucherItemInputs();
+    updateVoucherPreview();
+  }
+
+  function applyVehicleRowToVoucher(sourceRow) {
+    voucherAmountTextManual = false;
+    voucherItemManualEdited = false;
+    const s = state.settings || getDefaultEventSettings();
+
+    if (sourceRow && sourceRow.id) {
+      voucherSelectedLeaderId = sourceRow.id;
+      toggleNewVehicleBox(false);
+    } else {
+      voucherSelectedLeaderId = '__new__';
+      toggleNewVehicleBox(true);
+    }
+
+    $('#voucherModalTitle').textContent = sourceRow && sourceRow.id
+      ? `🖨️ ออกใบสำคัญรับเงิน (${sourceRow.vehiclePlate || sourceRow.id} • ${sourceRow.fullName || ''})`
+      : '🖨️ ออกใบสำคัญรับเงิน (ขนาดครึ่ง A4)';
+
+    $('#vcLocation').value = 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
+    $('#vcDay').value = sourceRow && sourceRow.departDate ? String(sourceRow.departDate) : String(new Date().getDate());
+    $('#vcMonth').value = 'ธันวาคม';
+    $('#vcYear').value = '2569';
+
+    const payeeDefault = sourceRow
+      ? (sourceRow.driverName || sourceRow.fullName || '')
+      : '';
+    $('#vcPayeeName').value = payeeDefault;
+
+    const savedProfiles = loadVoucherProfiles();
+    const prof = (sourceRow && (savedProfiles[sourceRow.id] || (sourceRow.vehiclePlate && savedProfiles[sourceRow.vehiclePlate]))) || {};
+    $('#vcTaxId').value = prof.taxId || '';
+    $('#vcHouseNo').value = prof.houseNo || '';
+    $('#vcMoo').value = prof.moo || '';
+    $('#vcRoad').value = prof.road || '';
+    $('#vcSubdistrict').value = prof.subdistrict || '';
+    $('#vcDistrict').value = prof.district || '';
+    $('#vcProvince').value = prof.province || '';
+    $('#vcReceivedFrom').value = s.title
+      ? `คณะทำงานจัดรถตู้ ${s.title}`
+      : 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
+
+    if (sourceRow) {
+      const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
+      if (sourceRow.vanType) parts.push(`(${sourceRow.vanType})`);
+      if (sourceRow.vehiclePlate) parts.push(`ทะเบียน ${sourceRow.vehiclePlate}`);
+      const line1Desc = parts.join(' ');
+
+      const detailParts = [];
+      if (sourceRow.pickupPoint) detailParts.push(`จุดออกรถ: ${sourceRow.pickupPoint}`);
+      if (Number(sourceRow.passengerCount) > 0) detailParts.push(`ผู้โดยสาร ${sourceRow.passengerCount} คน`);
+      if (sourceRow.fullName && sourceRow.driverName && sourceRow.fullName !== sourceRow.driverName) {
+        detailParts.push(`ผู้นำรถ: ${sourceRow.fullName}`);
+      }
+
+      voucherItems = [
+        { desc: line1Desc, amount: sourceRow.reimburse === 'เบิก' && Number(sourceRow.amount) > 0 ? String(sourceRow.amount) : '' }
+      ];
+      if (detailParts.length > 0) {
+        voucherItems.push({ desc: detailParts.join(' • '), amount: '' });
+      }
+    } else {
+      if ($('#vcNewPlate')) $('#vcNewPlate').value = '';
+      if ($('#vcNewVanType')) $('#vcNewVanType').value = 'รถตู้ 10 ที่นั่ง';
+      if ($('#vcNewPickup')) $('#vcNewPickup').value = '';
+      if ($('#vcNewPax')) $('#vcNewPax').value = '';
+      if ($('#vcNewDriverPhone')) $('#vcNewDriverPhone').value = '';
+      if ($('#vcNewLeaderName')) $('#vcNewLeaderName').value = '';
+      voucherItems = [
+        { desc: 'ค่าเหมารถตู้รับ-ส่งสาธุชน', amount: '' }
+      ];
+    }
+
+    $('#vcReceiverSign').value = payeeDefault;
+    $('#vcPayerSign').value = prof.payerSign || '';
+
+    renderVoucherItemInputs();
+    updateVoucherPreview();
+  }
+
+  async function saveNewVehicleFromVoucher() {
+    const vehiclePlate = $('#vcNewPlate')?.value.trim() || '';
+    const vanType = $('#vcNewVanType')?.value || 'รถตู้ 10 ที่นั่ง';
+    const pickupPoint = $('#vcNewPickup')?.value.trim() || '';
+    const passengerCount = Number($('#vcNewPax')?.value || 0);
+    const driverPhone = $('#vcNewDriverPhone')?.value.trim() || '';
+    const payeeName = $('#vcPayeeName')?.value.trim() || '';
+    const leaderName = $('#vcNewLeaderName')?.value.trim() || payeeName;
+
+    if (!vehiclePlate) {
+      showToast('กรุณากรอกทะเบียนรถก่อนบันทึกครับ', 'error');
+      $('#vcNewPlate')?.focus();
+      return;
+    }
+    if (!leaderName) {
+      showToast('กรุณากรอกชื่อผู้รับเงิน หรือชื่อผู้นำรถก่อนบันทึกครับ', 'error');
+      $('#vcPayeeName')?.focus();
+      return;
+    }
+    if (!pickupPoint) {
+      showToast('กรุณากรอกจุดออกรถก่อนบันทึกครับ', 'error');
+      $('#vcNewPickup')?.focus();
+      return;
+    }
+
+    const vData = readVoucherData();
+    const totalAmount = vData.total > 0 ? vData.total : 0;
+    const reimburse = totalAmount > 0 ? 'เบิก' : 'ไม่เบิก';
+    if (reimburse === 'เบิก' && totalAmount > CFG.MAX_REIMBURSEMENT) {
+      showToast(`เบิกค่ารถได้สูงสุดไม่เกิน ${CFG.MAX_REIMBURSEMENT.toLocaleString()} บาท`, 'error');
+      return;
+    }
+
+    const parsedDay = Number($('#vcDay')?.value.trim());
+    const validDay = CFG.DAYS.some((d) => d.day === parsedDay) ? parsedDay : 27;
+
+    const btn = $('#btnSaveNewVehicleFromVoucher');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึกลงระบบ...';
+    }
+
+    try {
+      const updated = await apiPost({
+        action: 'adminSaveLeaderReimbursement',
+        pin: state.adminPin,
+        id: '',
+        vanType,
+        departDate: validDay,
+        returnDate: validDay,
+        fullName: leaderName,
+        phone: driverPhone,
+        coordinator: '',
+        pickupPoint,
+        vehiclePlate,
+        driverName: payeeName || leaderName,
+        driverPhone,
+        passengerCount,
+        reimburse,
+        amount: totalAmount,
+        docStatus: reimburse === 'เบิก' ? 'ตรวจรับแล้ว' : 'ไม่ต้องเบิก',
+        note: 'ลงทะเบียนเพิ่มจากหน้าพิมพ์ใบสำคัญรับเงิน'
+      });
+
+      state.adminData = updated;
+      state.publicSummary = updated.summary;
+      renderHome();
+      renderAdminDashboard();
+
+      // Select the newly created vehicle in dropdown & remember its Tax ID / address
+      const created = [...(updated.leaderBookings || [])].reverse().find(
+        (r) => r.vehiclePlate === vehiclePlate && r.fullName === leaderName
+      ) || updated.leaderBookings?.[updated.leaderBookings.length - 1];
+
+      if (created) {
+        voucherSelectedLeaderId = created.id;
+        saveVoucherProfile(created.id, vData);
+        if (created.vehiclePlate) saveVoucherProfile(created.vehiclePlate, vData);
+        if ($('#vcVehicleSearch')) $('#vcVehicleSearch').value = '';
+        populateVoucherVehicleSelect(created.id, '');
+        toggleNewVehicleBox(false);
+        $('#voucherModalTitle').textContent = `🖨️ ออกใบสำคัญรับเงิน (${created.vehiclePlate || created.id} • ${created.fullName})`;
+      }
+
+      showToast(`บันทึกทะเบียนรถ "${vehiclePlate}" เข้าระบบเรียบร้อยแล้ว กดสั่งพิมพ์ใบสำคัญรับเงินได้เลยครับ`, 'success');
+    } catch (err) {
+      showToast(err.message || 'บันทึกข้อมูลรถคันใหม่ไม่สำเร็จ', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกคันนี้ลงทะเบียนรถ (Google Sheets)';
+      }
+    }
+  }
 
   function renderVoucherItemInputs() {
     const listEl = $('#vcItemsList');
@@ -2291,68 +2579,20 @@
   }
 
   function openVoucherModal(sourceRow = null) {
-    voucherAmountTextManual = false;
-    const s = state.settings || getDefaultEventSettings();
-
-    $('#voucherModalTitle').textContent = sourceRow && sourceRow.id
-      ? `🖨️ ออกใบสำคัญรับเงิน (${sourceRow.id} • ${sourceRow.fullName || ''})`
-      : '🖨️ ออกใบสำคัญรับเงิน (ขนาดครึ่ง A4)';
-
-    $('#vcLocation').value = 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
-    $('#vcDay').value = sourceRow && sourceRow.departDate ? String(sourceRow.departDate) : String(new Date().getDate());
-    $('#vcMonth').value = 'ธันวาคม';
-    $('#vcYear').value = '2569';
-
-    const payeeDefault = sourceRow
-      ? (sourceRow.driverName || sourceRow.fullName || '')
-      : '';
-    $('#vcPayeeName').value = payeeDefault;
-    $('#vcTaxId').value = '';
-    $('#vcHouseNo').value = '';
-    $('#vcMoo').value = '';
-    $('#vcRoad').value = '';
-    $('#vcSubdistrict').value = '';
-    $('#vcDistrict').value = '';
-    $('#vcProvince').value = '';
-    $('#vcReceivedFrom').value = s.title
-      ? `คณะทำงานจัดรถตู้ ${s.title}`
-      : 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
-
-    if (sourceRow) {
-      const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
-      if (sourceRow.vanType) parts.push(`(${sourceRow.vanType})`);
-      if (sourceRow.vehiclePlate) parts.push(`ทะเบียน ${sourceRow.vehiclePlate}`);
-      const line1Desc = parts.join(' ');
-
-      const detailParts = [];
-      if (sourceRow.pickupPoint) detailParts.push(`จุดออกรถ: ${sourceRow.pickupPoint}`);
-      if (Number(sourceRow.passengerCount) > 0) detailParts.push(`ผู้โดยสาร ${sourceRow.passengerCount} คน`);
-      if (sourceRow.fullName && sourceRow.driverName && sourceRow.fullName !== sourceRow.driverName) {
-        detailParts.push(`ผู้นำรถ: ${sourceRow.fullName}`);
-      }
-
-      voucherItems = [
-        { desc: line1Desc, amount: sourceRow.reimburse === 'เบิก' && Number(sourceRow.amount) > 0 ? String(sourceRow.amount) : '' }
-      ];
-      if (detailParts.length > 0) {
-        voucherItems.push({ desc: detailParts.join(' • '), amount: '' });
-      }
-    } else {
-      voucherItems = [
-        { desc: 'ค่าเหมารถตู้รับ-ส่งสาธุชน', amount: '' }
-      ];
-    }
-
-    $('#vcReceiverSign').value = payeeDefault;
-    $('#vcPayerSign').value = '';
-
-    renderVoucherItemInputs();
-    updateVoucherPreview();
+    if ($('#vcVehicleSearch')) $('#vcVehicleSearch').value = '';
+    const initialId = sourceRow && sourceRow.id ? sourceRow.id : '__new__';
+    populateVoucherVehicleSelect(initialId, '');
+    applyVehicleRowToVoucher(sourceRow);
     $('#voucherModal').classList.add('open');
   }
 
   function printVoucherSheet() {
     const v = readVoucherData();
+    if (voucherSelectedLeaderId && voucherSelectedLeaderId !== '__new__') {
+      saveVoucherProfile(voucherSelectedLeaderId, v);
+      const matched = state.adminData?.leaderBookings.find((r) => r.id === voucherSelectedLeaderId);
+      if (matched?.vehiclePlate) saveVoucherProfile(matched.vehiclePlate, v);
+    }
     const layout = v.printLayout || 'a5-portrait';
 
     let pageCss = '@page { size: A5 portrait; margin: 6mm; }';
@@ -2797,8 +3037,26 @@
     $('#voucherModal')?.addEventListener('click', (e) => {
       if (e.target.id === 'voucherModal') closeModal('#voucherModal');
     });
+    $('#vcVehicleSearch')?.addEventListener('input', (e) => {
+      populateVoucherVehicleSelect(voucherSelectedLeaderId, e.target.value);
+    });
+    $('#vcVehicleSelect')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === '__new__') {
+        applyVehicleRowToVoucher(null);
+      } else {
+        const found = state.adminData?.leaderBookings.find((r) => r.id === val);
+        if (found) applyVehicleRowToVoucher(found);
+      }
+    });
+    ['#vcNewPlate', '#vcNewVanType', '#vcNewPickup', '#vcNewPax', '#vcNewLeaderName'].forEach((sel) => {
+      $(sel)?.addEventListener('input', syncNewVehicleToVoucherLines);
+      $(sel)?.addEventListener('change', syncNewVehicleToVoucherLines);
+    });
+    $('#btnSaveNewVehicleFromVoucher')?.addEventListener('click', saveNewVehicleFromVoucher);
     $('#btnAddVoucherItem')?.addEventListener('click', () => {
       if (voucherItems.length < 8) {
+        voucherItemManualEdited = true;
         voucherItems.push({ desc: '', amount: '' });
         renderVoucherItemInputs();
         updateVoucherPreview();
@@ -2807,6 +3065,7 @@
     $('#vcItemsList')?.addEventListener('click', (e) => {
       const delBtn = e.target.closest('[data-vc-del]');
       if (delBtn && voucherItems.length > 1) {
+        voucherItemManualEdited = true;
         voucherItems.splice(Number(delBtn.dataset.vcDel), 1);
         renderVoucherItemInputs();
         updateVoucherPreview();
@@ -2815,6 +3074,7 @@
     $('#vcItemsList')?.addEventListener('input', (e) => {
       const descEl = e.target.closest('[data-vc-desc]');
       if (descEl) {
+        voucherItemManualEdited = true;
         voucherItems[Number(descEl.dataset.vcDesc)].desc = descEl.value;
         updateVoucherPreview();
         return;

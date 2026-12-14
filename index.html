@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -945,6 +945,66 @@
       <div class="voucher-layout">
         <!-- Left: Editable Form -->
         <form id="voucherForm" class="voucher-editor" novalidate>
+          <!-- Vehicle Lookup / Add New Unregistered Vehicle -->
+          <div class="voucher-lookup-box">
+            <div class="voucher-lookup-head">
+              <strong>🚘 เลือกจากทะเบียนรถที่ลงทะเบียนไว้แล้ว</strong>
+              <span class="field-hint">เลือกทะเบียนรถเพื่อดึงข้อมูลอัตโนมัติ หรือเลือก "คันใหม่" เพื่อเพิ่มรถที่ยังไม่ได้ลงทะเบียน</span>
+            </div>
+            <div class="form-grid" style="gap: 8px; margin-top: 8px;">
+              <div class="field full">
+                <input id="vcVehicleSearch" type="search" class="input" placeholder="🔍 พิมพ์ค้นหาทะเบียนรถ, ชื่อคนขับ, หรือชื่อผู้นำรถ..." />
+              </div>
+              <div class="field full">
+                <select id="vcVehicleSelect" class="input" style="font-weight: 600;"></select>
+              </div>
+            </div>
+
+            <!-- Extra panel when selecting "คันใหม่ (ยังไม่ได้ลงทะเบียน)" -->
+            <div id="vcNewVehicleBox" class="voucher-new-vehicle-box hidden">
+              <div class="voucher-new-vehicle-head">
+                <strong>➕ ข้อมูลรถคันใหม่ (ยังไม่ได้ลงทะเบียน)</strong>
+                <span class="field-hint">กรอกแล้วกด "บันทึกลงทะเบียนรถ" เพื่อเก็บเข้า Google Sheets หรือกดสั่งพิมพ์ได้เลย</span>
+              </div>
+              <div class="form-grid" style="gap: 8px; margin-top: 8px;">
+                <div class="field">
+                  <label for="vcNewPlate">ทะเบียนรถ</label>
+                  <input id="vcNewPlate" type="text" class="input" placeholder="เช่น ฮข 1234 กทม." />
+                </div>
+                <div class="field">
+                  <label for="vcNewVanType">ประเภทรถ</label>
+                  <select id="vcNewVanType" class="input">
+                    <option value="รถตู้ 10 ที่นั่ง">รถตู้ 10 ที่นั่ง</option>
+                    <option value="รถตู้ 15 ที่นั่ง">รถตู้ 15 ที่นั่ง</option>
+                    <option value="รถตู้ VIP">รถตู้ VIP</option>
+                    <option value="รถบัส">รถบัส</option>
+                    <option value="รถส่วนตัว">รถส่วนตัว</option>
+                    <option value="อื่นๆ">อื่นๆ</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="vcNewPickup">จุดออกรถ</label>
+                  <input id="vcNewPickup" type="text" class="input" placeholder="เช่น บางซื่อ / คลองเตย" />
+                </div>
+                <div class="field">
+                  <label for="vcNewPax">จำนวนผู้โดยสาร (คน)</label>
+                  <input id="vcNewPax" type="number" min="1" max="100" class="input" placeholder="เช่น 10" />
+                </div>
+                <div class="field">
+                  <label for="vcNewDriverPhone">เบอร์โทรคนขับ/ผู้รับเงิน</label>
+                  <input id="vcNewDriverPhone" type="tel" class="input" placeholder="เช่น 081-234-5678" />
+                </div>
+                <div class="field">
+                  <label for="vcNewLeaderName">ชื่อผู้นำรถ (ถ้าต่างจากผู้รับเงิน)</label>
+                  <input id="vcNewLeaderName" type="text" class="input" placeholder="เว้นว่างหากเป็นคนเดียวกัน" />
+                </div>
+                <div class="field full" style="display: flex; justify-content: flex-end;">
+                  <button type="button" id="btnSaveNewVehicleFromVoucher" class="btn btn-gold btn-sm">💾 บันทึกคันนี้ลงทะเบียนรถ (Google Sheets)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="claim-section-title">1. หัวเอกสารและวันที่</div>
           <div class="form-grid">
             <div class="field full">
@@ -1051,7 +1111,7 @@
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
