@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -569,6 +569,7 @@
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" id="btnNewLeaderClaim" class="btn btn-primary btn-sm">📸 + บันทึกเบิกจ่ายค่ารถ (คันใหม่)</button>
               <button type="button" id="btnOpenBlankVoucher" class="btn btn-gold btn-sm">🖨️ พิมพ์ใบสำคัญรับเงิน</button>
+              <button type="button" id="btnOpenDocPrint" class="btn btn-outline btn-sm">📑 พิมพ์เอกสารแนบ (A4 4 ช่อง)</button>
               <button type="button" id="btnExportLeaderCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ผู้นำรถ</button>
             </div>
           </div>
@@ -944,7 +945,10 @@
         </div>
 
         <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap;">
-          <button type="button" id="btnPrintVoucherFromClaim" class="btn btn-gold">🖨️ พิมพ์ใบสำคัญรับเงิน (ครึ่ง A4)</button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btnPrintVoucherFromClaim" class="btn btn-gold btn-sm">🖨️ ใบสำคัญรับเงิน (ครึ่ง A4)</button>
+            <button type="button" id="btnPrintDocsFromClaim" class="btn btn-outline btn-sm">📑 พิมพ์เอกสาร A4 (4 ช่อง)</button>
+          </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button type="button" id="btnCancelClaim" class="btn btn-outline">ยกเลิก</button>
             <button type="submit" id="btnSaveClaim" class="btn btn-primary">💾 บันทึกข้อมูลเบิกจ่ายและรูปภาพ</button>
@@ -1127,10 +1131,66 @@
     </div>
   </div>
 
+  <!-- Admin A4 4-Slot Document Sheet Print Modal (พิมพ์เอกสารแนบ A4 4 ช่อง) -->
+  <div id="docPrintModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-voucher">
+      <button type="button" class="modal-close" id="btnCloseDocPrint" aria-label="ปิด">✕</button>
+      <div class="section-eyebrow">Admin • พิมพ์เอกสารประกอบการเบิกจ่าย (ขนาด A4 • 4 ช่อง)</div>
+      <h3 id="docPrintModalTitle" style="color: var(--maroon); margin-bottom: 12px;">📑 พิมพ์เอกสารแนบ (หน้าผู้เบิก / สำเนารถ / สำเนาบัตร / รายชื่อ)</h3>
+
+      <div class="docprint-toolbar">
+        <div class="docprint-toolbar-grid">
+          <div class="field">
+            <label for="dpVehicleSearch">🔍 ค้นหาทะเบียนรถ / ชื่อ</label>
+            <input id="dpVehicleSearch" type="search" class="input" placeholder="พิมพ์เลขทะเบียนรถ หรือชื่อ..." />
+          </div>
+          <div class="field">
+            <label for="dpVehicleSelect">🚘 เลือกจากทะเบียนรถที่ลงทะเบียนไว้แล้ว</label>
+            <select id="dpVehicleSelect" class="input" style="font-weight: 600;"></select>
+          </div>
+          <div class="field">
+            <label for="dpOrientation">📐 แนวกระดาษ A4</label>
+            <select id="dpOrientation" class="input">
+              <option value="portrait">📄 A4 แนวตั้ง (2×2 ช่อง)</option>
+              <option value="landscape">📄 A4 แนวนอน (2×2 ช่อง)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="docprint-quick-upload">
+          <span class="field-hint">ต้องการเปลี่ยน/แนบภาพเฉพาะหน้าพิมพ์นี้เพิ่มเติม (ไม่บังคับ):</span>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+              👤 เปลี่ยนรูปหน้า <input type="file" accept="image/*" data-dp-file="face" hidden />
+            </label>
+            <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+              🚐 เปลี่ยนสำเนารถ <input type="file" accept="image/*" data-dp-file="doc" hidden />
+            </label>
+            <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+              🪪 เปลี่ยนสำเนาบัตร <input type="file" accept="image/*" data-dp-file="idcard" hidden />
+            </label>
+            <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+              📝 เปลี่ยนใบรายชื่อ <input type="file" accept="image/*" data-dp-file="passengers" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="docprint-preview-wrap">
+        <div id="docPrintPreviewSheet" class="a4-preview-paper"></div>
+      </div>
+
+      <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+        <button type="button" id="btnCloseDocPrintBottom" class="btn btn-outline">ปิด</button>
+        <button type="button" id="btnDoPrintDocsA4" class="btn btn-primary">🖨️ สั่งพิมพ์เอกสาร A4 (4 ช่อง)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="config.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

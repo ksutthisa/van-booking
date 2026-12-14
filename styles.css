@@ -1773,6 +1773,174 @@ table.data-table th.th-leader {
   }
 }
 
+/* ============================================================
+   Admin A4 4-Slot Document Sheet Preview
+   ============================================================ */
+.docprint-toolbar {
+  background: var(--surface-gold);
+  border: 1.5px solid #e4c78a;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.docprint-toolbar-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.docprint-toolbar .input {
+  padding: 8px 11px;
+  font-size: 0.9rem;
+}
+
+.docprint-quick-upload {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #d9b875;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.docprint-preview-wrap {
+  background: #efe7d9;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.a4-preview-paper {
+  width: 680px;
+  min-height: 960px;
+  background: #ffffff;
+  color: #111;
+  border: 1px solid #888;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.14);
+  padding: 18px 20px;
+  font-family: 'Sarabun', sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.a4-preview-paper.landscape {
+  width: 880px;
+  min-height: 620px;
+}
+
+.a4-doc-header {
+  border-bottom: 1.5px solid #222;
+  padding-bottom: 8px;
+}
+
+.a4-doc-title {
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  color: #000;
+  margin-bottom: 6px;
+}
+
+.a4-doc-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.a4-doc-meta strong {
+  color: #000;
+}
+
+.a4-doc-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.a4-doc-box {
+  border: 1.2px solid #222;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  min-height: 240px;
+}
+
+.a4-doc-box-head {
+  background: #f3f3f3;
+  border-bottom: 1px solid #333;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000;
+  text-align: center;
+}
+
+.a4-doc-box-body {
+  flex: 1;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #fff;
+}
+
+.a4-doc-box-body img {
+  max-width: 100%;
+  max-height: 360px;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.a4-preview-paper.landscape .a4-doc-box {
+  min-height: 215px;
+}
+
+.a4-preview-paper.landscape .a4-doc-box-body img {
+  max-height: 210px;
+}
+
+.a4-doc-empty {
+  color: #888;
+  font-size: 12px;
+  text-align: center;
+  padding: 12px;
+  border: 1px dashed #ccc;
+  border-radius: 4px;
+  width: 90%;
+}
+
+.a4-doc-footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #333;
+  padding-top: 4px;
+  border-top: 1px dashed #aaa;
+}
+
+@media (max-width: 760px) {
+  .docprint-toolbar-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .claim-section-title {
   font-family: var(--font-heading);
   font-size: 0.96rem;

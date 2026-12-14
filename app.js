@@ -1385,6 +1385,7 @@
             <button type="button" class="btn btn-gold btn-sm" data-claim-leader="${escapeHtml(r.id)}" title="บันทึกเบิกจ่ายและถ่ายรูป">📸 เบิกจ่าย</button>
             <button type="button" class="btn btn-outline btn-sm" data-edit-leader="${escapeHtml(r.id)}" title="แก้ไขข้อมูล">✏️ แก้ไข</button>
             <button type="button" class="btn btn-outline btn-sm" data-voucher-leader="${escapeHtml(r.id)}" title="พิมพ์ใบสำคัญรับเงิน (ครึ่ง A4)">🖨️ ใบเสร็จ</button>
+            <button type="button" class="btn btn-outline btn-sm" data-docprint-leader="${escapeHtml(r.id)}" title="พิมพ์เอกสารแนบ 4 ช่อง (ขนาด A4)">📑 A4</button>
             <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
           </div>
         </td>
@@ -2801,6 +2802,322 @@
     };
   }
 
+  // ============================================================
+  // Admin A4 4-Slot Document Sheet Print (พิมพ์เอกสารแนบ A4 4 ช่อง)
+  // ============================================================
+  const docPrintState = {
+    selectedId: '',
+    meta: null,
+    photos: {
+      face: '',
+      doc: '',
+      idcard: '',
+      passengers: ''
+    }
+  };
+
+  function populateDocPrintVehicleSelect(selectedId = '', searchQuery = '') {
+    const sel = $('#dpVehicleSelect');
+    if (!sel) return;
+    const allLeaders = (state.adminData?.leaderBookings || []).slice();
+    allLeaders.sort((a, b) => {
+      const hasA = a.vehiclePlate ? 0 : 1;
+      const hasB = b.vehiclePlate ? 0 : 1;
+      if (hasA !== hasB) return hasA - hasB;
+      return String(a.vehiclePlate || a.id).localeCompare(String(b.vehiclePlate || b.id), 'th');
+    });
+
+    const q = (searchQuery || '').trim().toLowerCase();
+    const matched = q
+      ? allLeaders.filter((r) => {
+          const hay = `${r.vehiclePlate || ''} ${r.driverName || ''} ${r.driverPhone || ''} ${r.fullName || ''} ${r.phone || ''} ${r.pickupPoint || ''} ${r.vanType || ''} ${r.id || ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : allLeaders;
+
+    if (matched.length === 0) {
+      sel.innerHTML = `<option value="">— ไม่พบทะเบียนรถที่ตรงกัน —</option>`;
+      return;
+    }
+
+    sel.innerHTML = matched
+      .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(formatVehicleOptionLabel(r))}</option>`)
+      .join('');
+
+    if (q && matched.length === 1) {
+      sel.value = matched[0].id;
+      if (docPrintState.selectedId !== matched[0].id) {
+        applyRowToDocPrint(matched[0]);
+      }
+      return;
+    }
+
+    const exists = selectedId && matched.some((r) => r.id === selectedId);
+    sel.value = exists ? selectedId : matched[0].id;
+  }
+
+  function applyRowToDocPrint(row) {
+    docPrintState.selectedId = row?.id || '';
+    docPrintState.meta = row || {};
+    docPrintState.photos = {
+      face: row?.photoFaceUrl || '',
+      doc: row?.photoDocUrl || '',
+      idcard: row?.photoIdCardUrl || '',
+      passengers: row?.photoPassengerListUrl || ''
+    };
+
+    $('#docPrintModalTitle').textContent = row && (row.vehiclePlate || row.id)
+      ? `📑 พิมพ์เอกสารแนบ A4 (4 ช่อง) — ${row.vehiclePlate || row.id} • ${row.fullName || ''}`
+      : '📑 พิมพ์เอกสารแนบ (ขนาด A4 • 4 ช่อง)';
+
+    renderDocPrintPreview();
+  }
+
+  function buildDocPrintSheetInnerHtml() {
+    const r = docPrintState.meta || {};
+    const p = docPrintState.photos;
+    const s = state.settings || getDefaultEventSettings();
+
+    const dateText = r.departDate
+      ? (r.returnDate && r.returnDate !== r.departDate
+          ? `${r.departDate}–${r.returnDate} ธ.ค. 2569`
+          : `${r.departDate} ธ.ค. 2569`)
+      : '–';
+
+    const reimburseText = r.reimburse === 'เบิก'
+      ? `เบิก ${Number(r.amount || 0).toLocaleString()} บาท`
+      : (r.reimburse || '–');
+
+    const slots = [
+      { key: 'face', title: '1. รูปหน้าผู้มาเบิก', url: p.face },
+      { key: 'doc', title: '2. สำเนาทะเบียนรถ', url: p.doc },
+      { key: 'idcard', title: '3. สำเนาบัตรประชาชน', url: p.idcard },
+      { key: 'passengers', title: '4. ใบรายชื่อสาธุชนที่เดินทางมา', url: p.passengers }
+    ];
+
+    const boxesHtml = slots.map((slot) => `
+      <div class="a4-doc-box">
+        <div class="a4-doc-box-head">${escapeHtml(slot.title)}</div>
+        <div class="a4-doc-box-body">
+          ${slot.url
+            ? `<img src="${escapeHtml(slot.url)}" alt="${escapeHtml(slot.title)}" />`
+            : `<div class="a4-doc-empty">(ยังไม่ได้แนบภาพ)</div>`}
+        </div>
+      </div>
+    `).join('');
+
+    return `
+      <div class="a4-doc-header">
+        <div class="a4-doc-title">เอกสารหลักฐานประกอบการเบิกจ่ายค่ารถ • ${escapeHtml(s.shortTitle || s.title || '')}</div>
+        <div class="a4-doc-meta">
+          <div><strong>ทะเบียนรถ:</strong> ${escapeHtml(r.vehiclePlate || '–')} (${escapeHtml(r.vanType || '–')})</div>
+          <div><strong>วันที่เดินทาง:</strong> ${escapeHtml(dateText)} &nbsp;|&nbsp; <strong>ยอดเบิก:</strong> ${escapeHtml(reimburseText)}</div>
+          <div><strong>ชื่อคนขับขี่:</strong> ${escapeHtml(r.driverName || '–')} &nbsp;<strong>โทร:</strong> ${escapeHtml(r.driverPhone || '–')}</div>
+          <div><strong>ชื่อผู้นำรถ:</strong> ${escapeHtml(r.fullName || '–')} &nbsp;<strong>โทร:</strong> ${escapeHtml(r.phone || '–')}</div>
+          <div><strong>จุดออกรถ:</strong> ${escapeHtml(r.pickupPoint || '–')}</div>
+          <div><strong>จำนวนผู้โดยสาร:</strong> ${Number(r.passengerCount) > 0 ? `${Number(r.passengerCount)} คน` : '–'} &nbsp;|&nbsp; <strong>รหัส:</strong> ${escapeHtml(r.id || '–')}</div>
+        </div>
+      </div>
+
+      <div class="a4-doc-grid">
+        ${boxesHtml}
+      </div>
+
+      <div class="a4-doc-footer">
+        <span>ผู้ตรวจรับเอกสาร: ............................................................</span>
+        <span>วันที่พิมพ์: ${escapeHtml(new Date().toLocaleDateString('th-TH'))}</span>
+      </div>
+    `;
+  }
+
+  function renderDocPrintPreview() {
+    const sheetEl = $('#docPrintPreviewSheet');
+    if (!sheetEl) return;
+    const isLandscape = ($('#dpOrientation')?.value || 'portrait') === 'landscape';
+    sheetEl.classList.toggle('landscape', isLandscape);
+    sheetEl.innerHTML = buildDocPrintSheetInnerHtml();
+  }
+
+  function openDocPrintModal(sourceRow = null) {
+    if ($('#dpVehicleSearch')) $('#dpVehicleSearch').value = '';
+    const allLeaders = state.adminData?.leaderBookings || [];
+    const targetRow = sourceRow || allLeaders[0] || null;
+    populateDocPrintVehicleSelect(targetRow?.id || '', '');
+    applyRowToDocPrint(targetRow);
+    $('#docPrintModal').classList.add('open');
+  }
+
+  function printDocSheetA4() {
+    const orientation = $('#dpOrientation')?.value || 'portrait';
+    const isLandscape = orientation === 'landscape';
+    const innerHtml = buildDocPrintSheetInnerHtml();
+
+    const pageCss = isLandscape
+      ? '@page { size: A4 landscape; margin: 7mm; }'
+      : '@page { size: A4 portrait; margin: 7mm; }';
+
+    const sheetHeightCss = isLandscape ? '194mm' : '281mm';
+    const imgMaxH = isLandscape ? '66mm' : '106mm';
+
+    const printDocHtml = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>เอกสารประกอบการเบิกจ่ายค่ารถ (A4)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    ${pageCss}
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      color: #000;
+      font-family: 'Sarabun', 'TH Sarabun New', 'Tahoma', sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .a4-sheet {
+      width: 100%;
+      height: ${sheetHeightCss};
+      display: flex;
+      flex-direction: column;
+      gap: 3mm;
+    }
+    .a4-doc-header {
+      border-bottom: 1.5px solid #111;
+      padding-bottom: 2.5mm;
+    }
+    .a4-doc-title {
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 2mm;
+    }
+    .a4-doc-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1mm 6mm;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+    .a4-doc-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 3mm;
+    }
+    .a4-doc-box {
+      border: 1.2px solid #111;
+      border-radius: 3px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .a4-doc-box-head {
+      background: #f0f0f0;
+      border-bottom: 1px solid #222;
+      padding: 1.5mm 2.5mm;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .a4-doc-box-body {
+      flex: 1;
+      padding: 2mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .a4-doc-box-body img {
+      max-width: 100%;
+      max-height: ${imgMaxH};
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .a4-doc-empty {
+      color: #777;
+      font-size: 12px;
+      text-align: center;
+      padding: 10px;
+      border: 1px dashed #bbb;
+      border-radius: 4px;
+      width: 85%;
+    }
+    .a4-doc-footer {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding-top: 2mm;
+      border-top: 1px dashed #888;
+    }
+  </style>
+</head>
+<body>
+  <div class="a4-sheet">${innerHtml}</div>
+</body>
+</html>`;
+
+    const btn = $('#btnDoPrintDocsA4');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'กำลังเตรียมรูปภาพสำหรับพิมพ์...';
+    }
+
+    let iframe = $('#docPrintFrame');
+    if (iframe) iframe.remove();
+    iframe = document.createElement('iframe');
+    iframe.id = 'docPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printDocHtml);
+    doc.close();
+
+    const triggerPrint = () => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🖨️ สั่งพิมพ์เอกสาร A4 (4 ช่อง)';
+      }
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    };
+
+    iframe.onload = () => {
+      const imgs = Array.from(iframe.contentWindow.document.querySelectorAll('img'));
+      if (imgs.length === 0) {
+        setTimeout(triggerPrint, 200);
+        return;
+      }
+      let done = false;
+      const finishOnce = () => {
+        if (done) return;
+        done = true;
+        setTimeout(triggerPrint, 250);
+      };
+      const waitImgs = imgs.map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise((resolve) => {
+          img.addEventListener('load', resolve, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        });
+      });
+      Promise.all(waitImgs).then(finishOnce);
+      setTimeout(finishOnce, 5000);
+    };
+  }
+
   function closeModal(selector) {
     if (selector === '#claimModal') {
       stopWebcam();
@@ -2899,6 +3216,13 @@
       if (voucherLeaderBtn) {
         const row = state.adminData?.leaderBookings.find((r) => r.id === voucherLeaderBtn.dataset.voucherLeader);
         openVoucherModal(row || null);
+        return;
+      }
+
+      const docPrintLeaderBtn = e.target.closest('[data-docprint-leader]');
+      if (docPrintLeaderBtn) {
+        const row = state.adminData?.leaderBookings.find((r) => r.id === docPrintLeaderBtn.dataset.docprintLeader);
+        openDocPrintModal(row || null);
         return;
       }
 
@@ -3020,12 +3344,68 @@
       if (fileInput && fileInput.files && fileInput.files[0]) {
         handlePhotoFileSelect(fileInput.dataset.fileSlot, fileInput.files[0]);
         fileInput.value = '';
+        return;
+      }
+      const dpFile = e.target.closest('[data-dp-file]');
+      if (dpFile && dpFile.files && dpFile.files[0]) {
+        const slot = dpFile.dataset.dpFile;
+        const reader = new FileReader();
+        reader.onload = () => {
+          docPrintState.photos[slot] = reader.result;
+          renderDocPrintPreview();
+          showToast('อัปเดตรูปภาพในหน้าพรีวิว A4 แล้ว', 'success');
+        };
+        reader.readAsDataURL(dpFile.files[0]);
+        dpFile.value = '';
       }
     });
 
     // Admin Leader Reimbursement & Webcam controls
     $('#btnNewLeaderClaim')?.addEventListener('click', () => openLeaderClaimModal(''));
     $('#btnOpenBlankVoucher')?.addEventListener('click', () => openVoucherModal(null));
+    $('#btnOpenDocPrint')?.addEventListener('click', () => openDocPrintModal(null));
+    $('#btnPrintDocsFromClaim')?.addEventListener('click', () => {
+      const slotUrl = (k) => {
+        const info = claimPhotoState.slots[k];
+        if (!info) return '';
+        return info.newDataUrl || (!info.cleared ? info.existingUrl : '');
+      };
+      openDocPrintModal({
+        id: $('#clId')?.value.trim() || '',
+        vanType: $('#clVanType')?.value || '',
+        vehiclePlate: $('#clVehiclePlate')?.value.trim() || '',
+        driverName: $('#clDriverName')?.value.trim() || '',
+        driverPhone: $('#clDriverPhone')?.value.trim() || '',
+        pickupPoint: $('#clPickupPoint')?.value.trim() || '',
+        passengerCount: Number($('#clPassengerCount')?.value || 0),
+        fullName: $('#clFullName')?.value.trim() || '',
+        phone: $('#clPhone')?.value.trim() || '',
+        departDate: Number($('#clDepartDate')?.value || 27),
+        returnDate: Number($('#clReturnDate')?.value || 27),
+        reimburse: $('#clReimburse')?.value || 'เบิก',
+        amount: Number($('#clAmount')?.value || 0),
+        photoFaceUrl: slotUrl('face'),
+        photoDocUrl: slotUrl('doc'),
+        photoIdCardUrl: slotUrl('idcard'),
+        photoPassengerListUrl: slotUrl('passengers')
+      });
+    });
+
+    // Doc Print A4 Modal controls
+    $('#btnCloseDocPrint')?.addEventListener('click', () => closeModal('#docPrintModal'));
+    $('#btnCloseDocPrintBottom')?.addEventListener('click', () => closeModal('#docPrintModal'));
+    $('#docPrintModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'docPrintModal') closeModal('#docPrintModal');
+    });
+    $('#dpVehicleSearch')?.addEventListener('input', (e) => {
+      populateDocPrintVehicleSelect(docPrintState.selectedId, e.target.value);
+    });
+    $('#dpVehicleSelect')?.addEventListener('change', (e) => {
+      const found = state.adminData?.leaderBookings.find((r) => r.id === e.target.value);
+      if (found) applyRowToDocPrint(found);
+    });
+    $('#dpOrientation')?.addEventListener('change', renderDocPrintPreview);
+    $('#btnDoPrintDocsA4')?.addEventListener('click', printDocSheetA4);
     $('#btnPrintVoucherFromClaim')?.addEventListener('click', () => {
       openVoucherModal({
         id: $('#clId')?.value.trim() || '',
@@ -3297,6 +3677,7 @@
         closeModal('#editModal');
         closeModal('#claimModal');
         closeModal('#voucherModal');
+        closeModal('#docPrintModal');
       }
     });
   }
