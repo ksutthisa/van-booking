@@ -1378,8 +1378,12 @@
           </select>
         </td>
         <td style="white-space: nowrap;">
-          <button type="button" class="btn btn-gold btn-sm" data-claim-leader="${escapeHtml(r.id)}">📸 เบิกจ่าย</button>
-          <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
+          <div style="display: flex; gap: 5px; flex-wrap: nowrap;">
+            <button type="button" class="btn btn-gold btn-sm" data-claim-leader="${escapeHtml(r.id)}" title="บันทึกเบิกจ่ายและถ่ายรูป">📸 เบิกจ่าย</button>
+            <button type="button" class="btn btn-outline btn-sm" data-edit-leader="${escapeHtml(r.id)}" title="แก้ไขข้อมูล">✏️ แก้ไข</button>
+            <button type="button" class="btn btn-outline btn-sm" data-voucher-leader="${escapeHtml(r.id)}" title="พิมพ์ใบสำคัญรับเงิน (ครึ่ง A4)">🖨️ ใบเสร็จ</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" data-del-leader="${escapeHtml(r.id)}">ยกเลิก</button>
+          </div>
         </td>
       </tr>
     `;
@@ -1471,11 +1475,15 @@
     const row = state.adminData.leaderBookings.find((r) => r.id === id);
     if (!row) return;
 
-    const vanTypes = ['รถตู้ 10 ที่นั่ง', 'รถตู้ 15 ที่นั่ง', 'รถตู้ VIP', 'อื่นๆ'];
+    const vanTypes = ['รถตู้ 10 ที่นั่ง', 'รถตู้ 15 ที่นั่ง', 'รถตู้ VIP', 'รถบัส', 'รถส่วนตัว', 'อื่นๆ'];
     const docs = parseLeaderDocs(row);
     $('#editModalTitle').textContent = `แก้ไขข้อมูลผู้นำรถ (${row.id})`;
     $('#editModalForm').innerHTML = `
       <div class="form-grid">
+        <div class="field">
+          <label>ทะเบียนรถ</label>
+          <input name="vehiclePlate" class="input" value="${escapeHtml(row.vehiclePlate || '')}" placeholder="เช่น ฮข 1234 กทม." />
+        </div>
         <div class="field">
           <label>ประเภทรถ</label>
           <select name="vanType" class="input">
@@ -1483,12 +1491,24 @@
           </select>
         </div>
         <div class="field">
-          <label>ชื่อ-นามสกุล</label>
+          <label>ชื่อผู้นำรถ</label>
           <input name="fullName" class="input" value="${escapeHtml(row.fullName)}" required />
         </div>
         <div class="field">
-          <label>เบอร์โทร</label>
+          <label>เบอร์โทรผู้นำรถ</label>
           <input name="phone" class="input" value="${escapeHtml(row.phone)}" />
+        </div>
+        <div class="field">
+          <label>ชื่อคนขับขี่</label>
+          <input name="driverName" class="input" value="${escapeHtml(row.driverName || '')}" placeholder="ชื่อ-นามสกุล คนขับรถ" />
+        </div>
+        <div class="field">
+          <label>เบอร์โทรคนขับขี่</label>
+          <input name="driverPhone" class="input" value="${escapeHtml(row.driverPhone || '')}" placeholder="เบอร์โทรคนขับรถ" />
+        </div>
+        <div class="field">
+          <label>จำนวนผู้โดยสาร (คน)</label>
+          <input name="passengerCount" type="number" min="0" max="100" class="input" value="${row.passengerCount ? Number(row.passengerCount) : ''}" />
         </div>
         <div class="field">
           <label>ผู้ประสานงาน</label>
@@ -1556,7 +1576,7 @@
       const docStatus = formatLeaderDocStatus(baseStatus, vanCopy, idCopy);
       try {
         const updated = await apiPost({
-          action: 'adminUpdateLeader',
+          action: 'adminSaveLeaderReimbursement',
           pin: state.adminPin,
           id: row.id,
           vanType: fd.get('vanType'),
@@ -1566,6 +1586,10 @@
           departDate: Number(fd.get('departDate')),
           returnDate: Number(fd.get('returnDate')),
           pickupPoint: fd.get('pickupPoint'),
+          vehiclePlate: fd.get('vehiclePlate'),
+          driverName: fd.get('driverName'),
+          driverPhone: fd.get('driverPhone'),
+          passengerCount: Number(fd.get('passengerCount') || 0),
           reimburse: fd.get('reimburse'),
           amount: Number(fd.get('amount') || 0),
           docStatus,
@@ -2009,6 +2033,522 @@
     }
   }
 
+  // ============================================================
+  // Admin Cash Voucher / Receipt (ใบสำคัญรับเงิน ขนาดครึ่ง A4)
+  // ============================================================
+  const THAI_DIGITS_WORD = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+  const THAI_POS_WORD = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน'];
+
+  function thaiNumberGroupToText(numStr) {
+    let out = '';
+    const len = numStr.length;
+    for (let i = 0; i < len; i++) {
+      const digit = Number(numStr[i]);
+      const pos = len - i - 1;
+      if (digit === 0) continue;
+      if (pos === 0 && digit === 1 && len > 1) {
+        out += 'เอ็ด';
+      } else if (pos === 1 && digit === 2) {
+        out += 'ยี่สิบ';
+      } else if (pos === 1 && digit === 1) {
+        out += 'สิบ';
+      } else {
+        out += THAI_DIGITS_WORD[digit] + THAI_POS_WORD[pos];
+      }
+    }
+    return out;
+  }
+
+  function toThaiBahtText(amount) {
+    const num = Number(amount);
+    if (!isFinite(num) || num <= 0) return '';
+    const fixed = num.toFixed(2);
+    const [intPartRaw, decPart] = fixed.split('.');
+    const intPart = intPartRaw.replace(/^0+/, '') || '0';
+
+    let bahtText = '';
+    if (intPart === '0') {
+      bahtText = 'ศูนย์';
+    } else {
+      const groups = [];
+      for (let i = intPart.length; i > 0; i -= 6) {
+        groups.unshift(intPart.slice(Math.max(0, i - 6), i));
+      }
+      bahtText = groups
+        .map((g, idx) => {
+          const t = thaiNumberGroupToText(g);
+          if (!t) return '';
+          return idx < groups.length - 1 ? t + 'ล้าน' : t;
+        })
+        .join('');
+    }
+
+    const satangNum = Number(decPart);
+    if (satangNum === 0) {
+      return bahtText + 'บาทถ้วน';
+    }
+    return bahtText + 'บาท' + thaiNumberGroupToText(String(satangNum)) + 'สตางค์';
+  }
+
+  let voucherItems = [];
+  let voucherAmountTextManual = false;
+
+  function renderVoucherItemInputs() {
+    const listEl = $('#vcItemsList');
+    if (!listEl) return;
+    listEl.innerHTML = voucherItems.map((item, idx) => `
+      <div class="vc-item-row" data-vc-row="${idx}">
+        <input type="text" class="input" data-vc-desc="${idx}" value="${escapeHtml(item.desc)}" placeholder="รายการที่ ${idx + 1}" />
+        <input type="number" step="0.01" min="0" class="input" data-vc-amt="${idx}" value="${item.amount === '' ? '' : escapeHtml(item.amount)}" placeholder="จำนวนเงิน" />
+        <button type="button" class="btn btn-danger-soft btn-sm" style="padding: 6px;" data-vc-del="${idx}" title="ลบแถว" ${voucherItems.length <= 1 ? 'disabled' : ''}>✕</button>
+      </div>
+    `).join('');
+
+    const addBtn = $('#btnAddVoucherItem');
+    if (addBtn) addBtn.disabled = voucherItems.length >= 8;
+  }
+
+  function readVoucherData() {
+    const total = voucherItems.reduce((sum, it) => sum + (Number(it.amount) > 0 ? Number(it.amount) : 0), 0);
+    if (!voucherAmountTextManual) {
+      const autoText = total > 0 ? toThaiBahtText(total) : '';
+      const amtEl = $('#vcAmountText');
+      if (amtEl) amtEl.value = autoText;
+    }
+
+    return {
+      location: $('#vcLocation')?.value.trim() || '',
+      day: $('#vcDay')?.value.trim() || '',
+      month: $('#vcMonth')?.value.trim() || '',
+      year: $('#vcYear')?.value.trim() || '',
+      payeeName: $('#vcPayeeName')?.value.trim() || '',
+      taxId: $('#vcTaxId')?.value.trim() || '',
+      houseNo: $('#vcHouseNo')?.value.trim() || '',
+      moo: $('#vcMoo')?.value.trim() || '',
+      road: $('#vcRoad')?.value.trim() || '',
+      subdistrict: $('#vcSubdistrict')?.value.trim() || '',
+      district: $('#vcDistrict')?.value.trim() || '',
+      province: $('#vcProvince')?.value.trim() || '',
+      receivedFrom: $('#vcReceivedFrom')?.value.trim() || '',
+      items: voucherItems.slice(0, 8),
+      total,
+      amountText: $('#vcAmountText')?.value.trim() || '',
+      receiverSign: $('#vcReceiverSign')?.value.trim() || '',
+      payerSign: $('#vcPayerSign')?.value.trim() || '',
+      printLayout: $('#vcPrintLayout')?.value || 'a5-portrait'
+    };
+  }
+
+  function splitBahtSatang(val) {
+    const n = Number(val);
+    if (!isFinite(n) || n <= 0) return { baht: '', satang: '' };
+    const [b, s] = n.toFixed(2).split('.');
+    return {
+      baht: Number(b).toLocaleString('en-US'),
+      satang: s === '00' ? '-' : s
+    };
+  }
+
+  function buildVoucherPaperHtml(v, copyTag = '') {
+    const rowsHtml = [];
+    const totalRows = 8;
+    for (let i = 0; i < totalRows; i++) {
+      const it = v.items[i];
+      if (it && (it.desc || Number(it.amount) > 0)) {
+        const bs = splitBahtSatang(it.amount);
+        rowsHtml.push(`
+          <tr>
+            <td>${escapeHtml(it.desc || '')}</td>
+            <td class="num">${escapeHtml(bs.baht)}</td>
+            <td class="satang">${escapeHtml(bs.satang)}</td>
+          </tr>
+        `);
+      } else {
+        rowsHtml.push(`
+          <tr>
+            <td>&nbsp;</td>
+            <td class="num"></td>
+            <td class="satang"></td>
+          </tr>
+        `);
+      }
+    }
+
+    const totalBs = splitBahtSatang(v.total);
+    const copyBadge = copyTag
+      ? `<div style="position: absolute; top: 10px; right: 14px; font-size: 10.5px; border: 1px solid #444; padding: 1px 6px; border-radius: 3px;">${escapeHtml(copyTag)}</div>`
+      : '';
+
+    return `
+      <div style="position: relative;">
+        ${copyBadge}
+        <div class="vp-title">ใบสำคัญรับเงิน</div>
+
+        <div class="vp-right-block">
+          <div class="vp-right-line" style="width: 66%;">
+            <span class="vp-label">ที่</span>
+            <span class="vp-fill">${escapeHtml(v.location)}</span>
+          </div>
+          <div class="vp-right-line" style="width: 72%;">
+            <span class="vp-label">วันที่</span>
+            <span class="vp-fill center" style="flex: 0.45;">${escapeHtml(v.day)}</span>
+            <span class="vp-label">เดือน</span>
+            <span class="vp-fill center" style="flex: 1;">${escapeHtml(v.month)}</span>
+            <span class="vp-label">พ.ศ.</span>
+            <span class="vp-fill center" style="flex: 0.55;">${escapeHtml(v.year)}</span>
+          </div>
+        </div>
+
+        <div class="vp-line">
+          <span class="vp-label" style="padding-left: 16px;">ข้าพเจ้า</span>
+          <span class="vp-fill">${escapeHtml(v.payeeName)}</span>
+          <span class="vp-label">(ผู้ขายสินค้า/ให้บริการ)</span>
+        </div>
+
+        <div class="vp-line">
+          <span class="vp-label">เลขประจำตัวผู้เสียภาษี</span>
+          <span class="vp-fill" style="flex: 1.5;">${escapeHtml(v.taxId)}</span>
+          <span class="vp-label">อยู่บ้านเลขที่</span>
+          <span class="vp-fill center" style="flex: 0.65;">${escapeHtml(v.houseNo)}</span>
+          <span class="vp-label">หมู่</span>
+          <span class="vp-fill center" style="flex: 0.4;">${escapeHtml(v.moo)}</span>
+        </div>
+
+        <div class="vp-line">
+          <span class="vp-label">ถนน</span>
+          <span class="vp-fill">${escapeHtml(v.road)}</span>
+          <span class="vp-label">แขวง/ตำบล</span>
+          <span class="vp-fill">${escapeHtml(v.subdistrict)}</span>
+          <span class="vp-label">เขต/อำเภอ</span>
+          <span class="vp-fill">${escapeHtml(v.district)}</span>
+        </div>
+
+        <div class="vp-line">
+          <span class="vp-label">จังหวัด</span>
+          <span class="vp-fill" style="flex: 0.65;">${escapeHtml(v.province)}</span>
+          <span style="flex: 0.35;"></span>
+        </div>
+
+        <div class="vp-line">
+          <span class="vp-label" style="padding-left: 16px;">ได้รับเงินจาก</span>
+          <span class="vp-fill">${escapeHtml(v.receivedFrom)}</span>
+          <span class="vp-label">(ผู้ซื้อ/ผู้รับบริการ) ดังรายการต่อไปนี้</span>
+        </div>
+
+        <table class="vp-table">
+          <thead>
+            <tr>
+              <th rowspan="2" style="width: 66%;">รายการ</th>
+              <th colspan="2" style="width: 34%;">จำนวนเงิน</th>
+            </tr>
+            <tr>
+              <th style="width: 24%;">บาท</th>
+              <th style="width: 10%;">ส.ต.</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml.join('')}
+            <tr class="total-row">
+              <td class="total-label">รวมเป็นเงิน</td>
+              <td class="num">${escapeHtml(totalBs.baht)}</td>
+              <td class="satang">${escapeHtml(totalBs.satang)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="vp-line" style="margin-top: 6px;">
+          <span class="vp-label">จำนวนเงิน(อักษร)</span>
+          <span class="vp-fill">${escapeHtml(v.amountText)}</span>
+        </div>
+
+        <div class="vp-sign-block">
+          <div class="vp-sign-row">
+            <span class="vp-label">ลงชื่อ</span>
+            <span class="vp-fill center"></span>
+            <span class="vp-label" style="min-width: 52px;">ผู้รับเงิน</span>
+          </div>
+          ${v.receiverSign ? `<div style="font-size: 11px; margin-top: -4px;">(${escapeHtml(v.receiverSign)})</div>` : ''}
+          <div class="vp-sign-row">
+            <span class="vp-label">ลงชื่อ</span>
+            <span class="vp-fill center"></span>
+            <span class="vp-label" style="min-width: 52px;">ผู้จ่ายเงิน</span>
+          </div>
+          ${v.payerSign ? `<div style="font-size: 11px; margin-top: -4px;">(${escapeHtml(v.payerSign)})</div>` : ''}
+        </div>
+
+        <div class="vp-note">
+          <u>หมายเหตุ</u> แนบสำเนาบัตรประจำตัวประชาชนผู้รับเงิน (ซึ่งเป็นผู้ประกอบอาชีพขายสินค้า/ให้บริการอย่างแท้จริง)
+        </div>
+      </div>
+    `;
+  }
+
+  function updateVoucherPreview() {
+    const previewEl = $('#voucherPreviewSheet');
+    if (!previewEl) return;
+    const data = readVoucherData();
+    previewEl.innerHTML = buildVoucherPaperHtml(data);
+  }
+
+  function openVoucherModal(sourceRow = null) {
+    voucherAmountTextManual = false;
+    const s = state.settings || getDefaultEventSettings();
+
+    $('#voucherModalTitle').textContent = sourceRow && sourceRow.id
+      ? `🖨️ ออกใบสำคัญรับเงิน (${sourceRow.id} • ${sourceRow.fullName || ''})`
+      : '🖨️ ออกใบสำคัญรับเงิน (ขนาดครึ่ง A4)';
+
+    $('#vcLocation').value = 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
+    $('#vcDay').value = sourceRow && sourceRow.departDate ? String(sourceRow.departDate) : String(new Date().getDate());
+    $('#vcMonth').value = 'ธันวาคม';
+    $('#vcYear').value = '2569';
+
+    const payeeDefault = sourceRow
+      ? (sourceRow.driverName || sourceRow.fullName || '')
+      : '';
+    $('#vcPayeeName').value = payeeDefault;
+    $('#vcTaxId').value = '';
+    $('#vcHouseNo').value = '';
+    $('#vcMoo').value = '';
+    $('#vcRoad').value = '';
+    $('#vcSubdistrict').value = '';
+    $('#vcDistrict').value = '';
+    $('#vcProvince').value = '';
+    $('#vcReceivedFrom').value = s.title
+      ? `คณะทำงานจัดรถตู้ ${s.title}`
+      : 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
+
+    if (sourceRow) {
+      const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
+      if (sourceRow.vanType) parts.push(`(${sourceRow.vanType})`);
+      if (sourceRow.vehiclePlate) parts.push(`ทะเบียน ${sourceRow.vehiclePlate}`);
+      const line1Desc = parts.join(' ');
+
+      const detailParts = [];
+      if (sourceRow.pickupPoint) detailParts.push(`จุดออกรถ: ${sourceRow.pickupPoint}`);
+      if (Number(sourceRow.passengerCount) > 0) detailParts.push(`ผู้โดยสาร ${sourceRow.passengerCount} คน`);
+      if (sourceRow.fullName && sourceRow.driverName && sourceRow.fullName !== sourceRow.driverName) {
+        detailParts.push(`ผู้นำรถ: ${sourceRow.fullName}`);
+      }
+
+      voucherItems = [
+        { desc: line1Desc, amount: sourceRow.reimburse === 'เบิก' && Number(sourceRow.amount) > 0 ? String(sourceRow.amount) : '' }
+      ];
+      if (detailParts.length > 0) {
+        voucherItems.push({ desc: detailParts.join(' • '), amount: '' });
+      }
+    } else {
+      voucherItems = [
+        { desc: 'ค่าเหมารถตู้รับ-ส่งสาธุชน', amount: '' }
+      ];
+    }
+
+    $('#vcReceiverSign').value = payeeDefault;
+    $('#vcPayerSign').value = '';
+
+    renderVoucherItemInputs();
+    updateVoucherPreview();
+    $('#voucherModal').classList.add('open');
+  }
+
+  function printVoucherSheet() {
+    const v = readVoucherData();
+    const layout = v.printLayout || 'a5-portrait';
+
+    let pageCss = '@page { size: A5 portrait; margin: 6mm; }';
+    let bodyHtml = `<div class="sheet-single">${buildVoucherPaperHtml(v)}</div>`;
+
+    if (layout === 'a4-half-left') {
+      pageCss = '@page { size: A4 landscape; margin: 6mm; }';
+      bodyHtml = `
+        <div class="sheet-two-up">
+          <div class="half-box">${buildVoucherPaperHtml(v)}</div>
+          <div class="half-box empty-half"></div>
+        </div>
+      `;
+    } else if (layout === 'a4-two-up') {
+      pageCss = '@page { size: A4 landscape; margin: 6mm; }';
+      bodyHtml = `
+        <div class="sheet-two-up">
+          <div class="half-box">${buildVoucherPaperHtml(v, 'ต้นฉบับ')}</div>
+          <div class="cut-divider"></div>
+          <div class="half-box">${buildVoucherPaperHtml(v, 'สำเนา')}</div>
+        </div>
+      `;
+    }
+
+    const printDocHtml = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ใบสำคัญรับเงิน</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    ${pageCss}
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      color: #000;
+      font-family: 'Sarabun', 'TH Sarabun New', 'Tahoma', sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet-single {
+      width: 100%;
+      min-height: 192mm;
+      border: 1px solid #333;
+      padding: 10mm 9mm 8mm;
+    }
+    .sheet-two-up {
+      display: flex;
+      width: 100%;
+      height: 196mm;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 4mm;
+    }
+    .half-box {
+      width: 138mm;
+      border: 1px solid #333;
+      padding: 9mm 8mm 7mm;
+    }
+    .half-box.empty-half {
+      border: none;
+    }
+    .cut-divider {
+      border-left: 1px dashed #999;
+      height: 100%;
+    }
+    .vp-title {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .vp-right-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      margin-bottom: 10px;
+    }
+    .vp-line {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      width: 100%;
+      margin-bottom: 4px;
+    }
+    .vp-right-line {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      justify-content: flex-end;
+    }
+    .vp-label {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .vp-fill {
+      flex: 1;
+      min-width: 18px;
+      border-bottom: 1px dotted #222;
+      padding: 0 4px;
+      min-height: 18px;
+      line-height: 1.35;
+      font-weight: 500;
+    }
+    .vp-fill.center {
+      text-align: center;
+    }
+    .vp-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 10px;
+      font-size: 12.5px;
+    }
+    .vp-table th, .vp-table td {
+      border: 1px solid #111;
+      padding: 3px 6px;
+      height: 24px;
+      vertical-align: middle;
+    }
+    .vp-table thead th {
+      text-align: center;
+      font-weight: 700;
+    }
+    .vp-table td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .vp-table td.satang {
+      text-align: center;
+      width: 38px;
+      white-space: nowrap;
+    }
+    .vp-table tr.total-row td {
+      font-weight: 700;
+    }
+    .vp-table tr.total-row td.total-label {
+      border-left: none;
+      border-bottom: none;
+      text-align: right;
+      padding-right: 10px;
+    }
+    .vp-sign-block {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+    .vp-sign-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      width: 78%;
+    }
+    .vp-note {
+      margin-top: 14px;
+      font-size: 11.5px;
+    }
+    .vp-note u {
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
+    let iframe = $('#voucherPrintFrame');
+    if (iframe) iframe.remove();
+    iframe = document.createElement('iframe');
+    iframe.id = 'voucherPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printDocHtml);
+    doc.close();
+
+    iframe.onload = () => {
+      setTimeout(() => {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      }, 250);
+    };
+  }
+
   function closeModal(selector) {
     if (selector === '#claimModal') {
       stopWebcam();
@@ -2100,6 +2640,13 @@
           claimPhotoState.slots[slot].cleared = true;
           renderPhotoSlotPreview(slot);
         }
+        return;
+      }
+
+      const voucherLeaderBtn = e.target.closest('[data-voucher-leader]');
+      if (voucherLeaderBtn) {
+        const row = state.adminData?.leaderBookings.find((r) => r.id === voucherLeaderBtn.dataset.voucherLeader);
+        openVoucherModal(row || null);
         return;
       }
 
@@ -2226,6 +2773,72 @@
 
     // Admin Leader Reimbursement & Webcam controls
     $('#btnNewLeaderClaim')?.addEventListener('click', () => openLeaderClaimModal(''));
+    $('#btnOpenBlankVoucher')?.addEventListener('click', () => openVoucherModal(null));
+    $('#btnPrintVoucherFromClaim')?.addEventListener('click', () => {
+      openVoucherModal({
+        id: $('#clId')?.value.trim() || '',
+        vanType: $('#clVanType')?.value || '',
+        vehiclePlate: $('#clVehiclePlate')?.value.trim() || '',
+        driverName: $('#clDriverName')?.value.trim() || '',
+        driverPhone: $('#clDriverPhone')?.value.trim() || '',
+        pickupPoint: $('#clPickupPoint')?.value.trim() || '',
+        passengerCount: Number($('#clPassengerCount')?.value || 0),
+        fullName: $('#clFullName')?.value.trim() || '',
+        phone: $('#clPhone')?.value.trim() || '',
+        departDate: Number($('#clDepartDate')?.value || 27),
+        reimburse: $('#clReimburse')?.value || 'เบิก',
+        amount: Number($('#clAmount')?.value || 0)
+      });
+    });
+
+    // Voucher Modal controls
+    $('#btnCloseVoucher')?.addEventListener('click', () => closeModal('#voucherModal'));
+    $('#btnCloseVoucherBottom')?.addEventListener('click', () => closeModal('#voucherModal'));
+    $('#voucherModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'voucherModal') closeModal('#voucherModal');
+    });
+    $('#btnAddVoucherItem')?.addEventListener('click', () => {
+      if (voucherItems.length < 8) {
+        voucherItems.push({ desc: '', amount: '' });
+        renderVoucherItemInputs();
+        updateVoucherPreview();
+      }
+    });
+    $('#vcItemsList')?.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-vc-del]');
+      if (delBtn && voucherItems.length > 1) {
+        voucherItems.splice(Number(delBtn.dataset.vcDel), 1);
+        renderVoucherItemInputs();
+        updateVoucherPreview();
+      }
+    });
+    $('#vcItemsList')?.addEventListener('input', (e) => {
+      const descEl = e.target.closest('[data-vc-desc]');
+      if (descEl) {
+        voucherItems[Number(descEl.dataset.vcDesc)].desc = descEl.value;
+        updateVoucherPreview();
+        return;
+      }
+      const amtEl = e.target.closest('[data-vc-amt]');
+      if (amtEl) {
+        voucherItems[Number(amtEl.dataset.vcAmt)].amount = amtEl.value;
+        voucherAmountTextManual = false;
+        updateVoucherPreview();
+      }
+    });
+    $('#vcAmountText')?.addEventListener('input', () => {
+      voucherAmountTextManual = true;
+      updateVoucherPreview();
+    });
+    $('#voucherForm')?.addEventListener('input', (e) => {
+      if (e.target.id !== 'vcAmountText' && !e.target.closest('#vcItemsList')) {
+        updateVoucherPreview();
+      }
+    });
+    $('#voucherForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      printVoucherSheet();
+    });
     $('#claimForm')?.addEventListener('submit', handleClaimFormSubmit);
     $('#btnCancelClaim')?.addEventListener('click', () => closeModal('#claimModal'));
     $('#btnCloseClaim')?.addEventListener('click', () => closeModal('#claimModal'));
@@ -2411,6 +3024,7 @@
         closeModal('#receiptModal');
         closeModal('#editModal');
         closeModal('#claimModal');
+        closeModal('#voucherModal');
       }
     });
   }

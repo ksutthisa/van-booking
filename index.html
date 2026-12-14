@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -568,6 +568,7 @@
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" id="btnNewLeaderClaim" class="btn btn-primary btn-sm">📸 + บันทึกเบิกจ่ายค่ารถ (คันใหม่)</button>
+              <button type="button" id="btnOpenBlankVoucher" class="btn btn-gold btn-sm">🖨️ พิมพ์ใบสำคัญรับเงิน</button>
               <button type="button" id="btnExportLeaderCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ผู้นำรถ</button>
             </div>
           </div>
@@ -923,18 +924,134 @@
           </div>
         </div>
 
-        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
-          <button type="button" id="btnCancelClaim" class="btn btn-outline">ยกเลิก</button>
-          <button type="submit" id="btnSaveClaim" class="btn btn-primary">💾 บันทึกข้อมูลเบิกจ่ายและรูปภาพ</button>
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+          <button type="button" id="btnPrintVoucherFromClaim" class="btn btn-gold">🖨️ พิมพ์ใบสำคัญรับเงิน (ครึ่ง A4)</button>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" id="btnCancelClaim" class="btn btn-outline">ยกเลิก</button>
+            <button type="submit" id="btnSaveClaim" class="btn btn-primary">💾 บันทึกข้อมูลเบิกจ่ายและรูปภาพ</button>
+          </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Admin Receipt / Cash Voucher Print Modal (ใบสำคัญรับเงิน ขนาดครึ่ง A4) -->
+  <div id="voucherModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-voucher">
+      <button type="button" class="modal-close" id="btnCloseVoucher" aria-label="ปิด">✕</button>
+      <div class="section-eyebrow">Admin • พิมพ์ใบสำคัญรับเงิน (ขนาดครึ่ง A4)</div>
+      <h3 id="voucherModalTitle" style="color: var(--maroon); margin-bottom: 14px;">🖨️ ออกใบสำคัญรับเงิน</h3>
+
+      <div class="voucher-layout">
+        <!-- Left: Editable Form -->
+        <form id="voucherForm" class="voucher-editor" novalidate>
+          <div class="claim-section-title">1. หัวเอกสารและวันที่</div>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="vcLocation">ที่ (สถานที่เขียน)</label>
+              <input id="vcLocation" type="text" class="input" placeholder="เช่น ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา" />
+            </div>
+            <div class="field full">
+              <label>วันที่ / เดือน / พ.ศ.</label>
+              <div style="display: grid; grid-template-columns: 0.7fr 1.3fr 0.9fr; gap: 8px;">
+                <input id="vcDay" type="text" class="input" placeholder="วันที่" />
+                <input id="vcMonth" type="text" class="input" placeholder="เดือน" />
+                <input id="vcYear" type="text" class="input" placeholder="พ.ศ." />
+              </div>
+            </div>
+          </div>
+
+          <div class="claim-section-title" style="margin-top: 14px;">2. ข้อมูลผู้รับเงิน (ผู้ขายสินค้า/ให้บริการ)</div>
+          <div class="form-grid">
+            <div class="field full">
+              <label for="vcPayeeName">ข้าพเจ้า (ชื่อผู้รับเงิน)</label>
+              <input id="vcPayeeName" type="text" class="input" placeholder="ชื่อ-นามสกุล ผู้รับเงิน (คนขับรถ หรือ ผู้นำรถ)" />
+            </div>
+            <div class="field full">
+              <label for="vcTaxId">เลขประจำตัวผู้เสียภาษี / เลขบัตรประชาชน</label>
+              <input id="vcTaxId" type="text" class="input" placeholder="x-xxxx-xxxxx-xx-x" />
+            </div>
+            <div class="field">
+              <label for="vcHouseNo">อยู่บ้านเลขที่</label>
+              <input id="vcHouseNo" type="text" class="input" placeholder="บ้านเลขที่" />
+            </div>
+            <div class="field">
+              <label for="vcMoo">หมู่</label>
+              <input id="vcMoo" type="text" class="input" placeholder="หมู่ที่" />
+            </div>
+            <div class="field">
+              <label for="vcRoad">ถนน</label>
+              <input id="vcRoad" type="text" class="input" placeholder="ถนน (ถ้ามี)" />
+            </div>
+            <div class="field">
+              <label for="vcSubdistrict">แขวง/ตำบล</label>
+              <input id="vcSubdistrict" type="text" class="input" placeholder="แขวง/ตำบล" />
+            </div>
+            <div class="field">
+              <label for="vcDistrict">เขต/อำเภอ</label>
+              <input id="vcDistrict" type="text" class="input" placeholder="เขต/อำเภอ" />
+            </div>
+            <div class="field">
+              <label for="vcProvince">จังหวัด</label>
+              <input id="vcProvince" type="text" class="input" placeholder="จังหวัด" />
+            </div>
+            <div class="field full">
+              <label for="vcReceivedFrom">ได้รับเงินจาก (ผู้ซื้อ/ผู้รับบริการ)</label>
+              <input id="vcReceivedFrom" type="text" class="input" placeholder="เช่น ศูนย์พุทธศาสตร์ศึกษา DCI" />
+            </div>
+          </div>
+
+          <div class="claim-section-title" style="margin-top: 14px;">3. รายการเบิกจ่าย (เพิ่มได้สูงสุด 8 บรรทัด)</div>
+          <div id="vcItemsList" class="vc-items-list"></div>
+          <button type="button" id="btnAddVoucherItem" class="btn btn-outline btn-sm" style="margin-top: 8px;">+ เพิ่มบรรทัดรายการ</button>
+
+          <div class="form-grid" style="margin-top: 12px;">
+            <div class="field full">
+              <label for="vcAmountText">จำนวนเงิน (ตัวอักษร) — คำนวณให้อัตโนมัติ</label>
+              <input id="vcAmountText" type="text" class="input" placeholder="เช่น สามพันบาทถ้วน" />
+            </div>
+            <div class="field">
+              <label for="vcReceiverSign">ชื่อใต้ลายเซ็นผู้รับเงิน (ถ้าต้องการพิมพ์)</label>
+              <input id="vcReceiverSign" type="text" class="input" placeholder="เว้นว่างเพื่อให้เซ็นเอง" />
+            </div>
+            <div class="field">
+              <label for="vcPayerSign">ชื่อใต้ลายเซ็นผู้จ่ายเงิน (ถ้าต้องการพิมพ์)</label>
+              <input id="vcPayerSign" type="text" class="input" placeholder="เว้นว่างเพื่อให้เซ็นเอง" />
+            </div>
+            <div class="field full">
+              <label for="vcPrintLayout">รูปแบบกระดาษสั่งพิมพ์</label>
+              <select id="vcPrintLayout" class="input">
+                <option value="a5-portrait">📄 กระดาษครึ่ง A4 (A5 แนวตั้ง 148×210 มม.) — 1 ใบ</option>
+                <option value="a4-half-left">📑 กระดาษ A4 แนวนอน — พิมพ์ซีกซ้าย 1 ใบ (ตามรูปตัวอย่าง)</option>
+                <option value="a4-two-up">📑 กระดาษ A4 แนวนอน — พิมพ์ 2 ใบซ้าย-ขวา (ต้นฉบับ + สำเนา ตัดครึ่ง)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+            <button type="button" id="btnCloseVoucherBottom" class="btn btn-outline">ปิด</button>
+            <button type="submit" id="btnDoPrintVoucher" class="btn btn-primary">🖨️ สั่งพิมพ์ใบสำคัญรับเงิน</button>
+          </div>
+        </form>
+
+        <!-- Right: Live Half-A4 Preview -->
+        <div class="voucher-preview-col">
+          <div class="voucher-preview-head">
+            <span>ตัวอย่างก่อนพิมพ์ (ขนาดครึ่ง A4)</span>
+            <span class="badge badge-gold">อัปเดตตามที่พิมพ์ทันที</span>
+          </div>
+          <div class="voucher-preview-scroll">
+            <div id="voucherPreviewSheet" class="voucher-paper"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
