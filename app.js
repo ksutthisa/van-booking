@@ -593,7 +593,7 @@
         <article class="day-card">
           <div class="day-card-media" data-lightbox="${d.image}" data-caption="${escapeHtml(d.fullDate + ' — ' + d.ceremony)}">
             <img src="${d.image}" alt="${escapeHtml(d.fullDate)}" loading="lazy" />
-            <span class="day-pill">${d.dateLabel}</span>
+            <span class="day-pill">${escapeHtml(d.pillLabel || d.dateLabel)}</span>
             <span class="zoom-hint">🔍 ขยาย</span>
           </div>
           <div class="day-card-body">
