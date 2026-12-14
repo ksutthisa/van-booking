@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -584,7 +584,7 @@
                   <th>จุดออกรถ</th>
                   <th>การเบิก / จำนวนเงิน</th>
                   <th style="text-align: center;">เอกสาร</th>
-                  <th>รูปหลักฐาน (หน้า / สำเนา / รายชื่อ)</th>
+                  <th>รูปหลักฐาน (หน้า / รถ / บัตร / รายชื่อ)</th>
                   <th>สถานะเอกสาร</th>
                   <th>จัดการ</th>
                 </tr>
@@ -864,7 +864,7 @@
           </div>
         </div>
 
-        <div class="claim-section-title" style="margin-top: 18px;">3. ถ่ายภาพหลักฐาน (ใช้กล้องโน้ตบุ๊ก หรือเลือกไฟล์รูป)</div>
+        <div class="claim-section-title" style="margin-top: 18px;">3. ถ่ายภาพหลักฐาน 4 ช่อง (ใบหน้า 1 ช่อง + เอกสาร 3 ช่อง)</div>
         <div class="photo-slots-grid">
           <!-- Slot 1: Face -->
           <div class="photo-slot-card" data-photo-slot="face">
@@ -885,11 +885,11 @@
             </div>
           </div>
 
-          <!-- Slot 2: Vehicle registration / ID card -->
+          <!-- Slot 2: Vehicle registration copy -->
           <div class="photo-slot-card" data-photo-slot="doc">
             <div class="photo-slot-head">
-              <strong>2. 📄 สำเนารถ / บัตร ปชช.</strong>
-              <span class="field-hint">ถ่ายสำเนาทะเบียนรถ หรือบัตร</span>
+              <strong>2. 🚐 สำเนาทะเบียนรถ</strong>
+              <span class="field-hint">ถ่ายสำเนาเล่ม/รายการจดทะเบียนรถ</span>
             </div>
             <div class="photo-preview-box" id="previewBox-doc">
               <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
@@ -904,11 +904,30 @@
             </div>
           </div>
 
-          <!-- Slot 3: Handwritten passenger list -->
+          <!-- Slot 3: ID Card copy -->
+          <div class="photo-slot-card" data-photo-slot="idcard">
+            <div class="photo-slot-head">
+              <strong>3. 🪪 สำเนาบัตรประชาชน</strong>
+              <span class="field-hint">ถ่ายสำเนาบัตรประจำตัวประชาชนอย่างเดียว</span>
+            </div>
+            <div class="photo-preview-box" id="previewBox-idcard">
+              <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
+            </div>
+            <div class="photo-slot-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-open-cam="idcard">📷 เปิดกล้อง</button>
+              <label class="btn btn-outline btn-sm" style="margin: 0; cursor: pointer;">
+                📁 ไฟล์รูป
+                <input type="file" accept="image/*" data-file-slot="idcard" hidden />
+              </label>
+              <button type="button" class="btn btn-danger-soft btn-sm hidden" data-clear-slot="idcard" id="btnClear-idcard">🗑️ ลบ</button>
+            </div>
+          </div>
+
+          <!-- Slot 4: Handwritten passenger list -->
           <div class="photo-slot-card" data-photo-slot="passengers">
             <div class="photo-slot-head">
-              <strong>3. 📝 รายชื่อสาธุชน (กระดาษ)</strong>
-              <span class="field-hint">ถ่ายภาพใบรายชื่อสาธุชนที่มา</span>
+              <strong>4. 📝 รายชื่อสาธุชน (กระดาษ)</strong>
+              <span class="field-hint">ถ่ายภาพใบรายชื่อสาธุชนที่เขียนมา</span>
             </div>
             <div class="photo-preview-box" id="previewBox-passengers">
               <span class="photo-empty-text">ยังไม่มีรูปภาพ</span>
@@ -1111,7 +1130,7 @@
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="config.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

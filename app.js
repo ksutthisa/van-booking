@@ -329,6 +329,7 @@
             status: 'active',
             photoFaceUrl: '',
             photoDocUrl: '',
+            photoIdCardUrl: '',
             photoPassengerListUrl: ''
           };
           db.leaderBookings.push(row);
@@ -352,6 +353,7 @@
         row.note = (payload.note || '').trim();
         row.photoFaceUrl = resolveDemoPhoto(row.photoFaceUrl, payload.photoFaceData, payload.photoFaceClear);
         row.photoDocUrl = resolveDemoPhoto(row.photoDocUrl, payload.photoDocData, payload.photoDocClear);
+        row.photoIdCardUrl = resolveDemoPhoto(row.photoIdCardUrl, payload.photoIdCardData, payload.photoIdCardClear);
         row.photoPassengerListUrl = resolveDemoPhoto(row.photoPassengerListUrl, payload.photoPassengerListData, payload.photoPassengerListClear);
 
         saveDemoDb(db);
@@ -1368,7 +1370,8 @@
         <td>
           <div class="leader-thumbs">
             ${renderThumb(r.photoFaceUrl, 'หน้า', `รูปหน้าผู้มาเบิก • ${capPrefix}`)}
-            ${renderThumb(r.photoDocUrl, 'สำเนา', `สำเนารถ/บัตร • ${capPrefix}`)}
+            ${renderThumb(r.photoDocUrl, 'รถ', `สำเนาทะเบียนรถ • ${capPrefix}`)}
+            ${renderThumb(r.photoIdCardUrl, 'บัตร', `สำเนาบัตรประชาชน • ${capPrefix}`)}
             ${renderThumb(r.photoPassengerListUrl, 'รายชื่อ', `ใบรายชื่อสาธุชน • ${capPrefix}`)}
           </div>
         </td>
@@ -1723,8 +1726,9 @@
   // ============================================================
   const PHOTO_SLOT_META = {
     face: { title: '1. รูปหน้าผู้มาเบิก', defaultMirror: true, maxDim: 960, quality: 0.82 },
-    doc: { title: '2. รูปสำเนารถ / บัตร ปชช.', defaultMirror: false, maxDim: 1280, quality: 0.85 },
-    passengers: { title: '3. รูปใบรายชื่อสาธุชน (กระดาษ)', defaultMirror: false, maxDim: 1400, quality: 0.86 }
+    doc: { title: '2. สำเนาทะเบียนรถ', defaultMirror: false, maxDim: 1280, quality: 0.85 },
+    idcard: { title: '3. สำเนาบัตรประชาชน', defaultMirror: false, maxDim: 1280, quality: 0.85 },
+    passengers: { title: '4. รายชื่อสาธุชน (กระดาษ)', defaultMirror: false, maxDim: 1400, quality: 0.86 }
   };
 
   const claimPhotoState = {
@@ -1734,6 +1738,7 @@
     slots: {
       face: { existingUrl: '', newDataUrl: '', cleared: false },
       doc: { existingUrl: '', newDataUrl: '', cleared: false },
+      idcard: { existingUrl: '', newDataUrl: '', cleared: false },
       passengers: { existingUrl: '', newDataUrl: '', cleared: false }
     }
   };
@@ -1742,9 +1747,10 @@
     claimPhotoState.slots = {
       face: { existingUrl: (row && row.photoFaceUrl) || '', newDataUrl: '', cleared: false },
       doc: { existingUrl: (row && row.photoDocUrl) || '', newDataUrl: '', cleared: false },
+      idcard: { existingUrl: (row && row.photoIdCardUrl) || '', newDataUrl: '', cleared: false },
       passengers: { existingUrl: (row && row.photoPassengerListUrl) || '', newDataUrl: '', cleared: false }
     };
-    ['face', 'doc', 'passengers'].forEach(renderPhotoSlotPreview);
+    ['face', 'doc', 'idcard', 'passengers'].forEach(renderPhotoSlotPreview);
   }
 
   function renderPhotoSlotPreview(slot) {
@@ -1881,6 +1887,8 @@
     );
     claimPhotoState.slots[slot].newDataUrl = dataUrl;
     claimPhotoState.slots[slot].cleared = false;
+    if (slot === 'doc' && $('#clDocVanCopy')) $('#clDocVanCopy').checked = true;
+    if (slot === 'idcard' && $('#clDocIdCopy')) $('#clDocIdCopy').checked = true;
     renderPhotoSlotPreview(slot);
     stopWebcam();
     showToast(`ถ่ายภาพ "${meta.title}" เรียบร้อยแล้ว`, 'success');
@@ -1896,6 +1904,8 @@
         const dataUrl = compressCanvasToJpeg(img, img.width, img.height, meta.maxDim, meta.quality, false);
         claimPhotoState.slots[slot].newDataUrl = dataUrl;
         claimPhotoState.slots[slot].cleared = false;
+        if (slot === 'doc' && $('#clDocVanCopy')) $('#clDocVanCopy').checked = true;
+        if (slot === 'idcard' && $('#clDocIdCopy')) $('#clDocIdCopy').checked = true;
         renderPhotoSlotPreview(slot);
         showToast(`แนบภาพ "${meta.title}" เรียบร้อยแล้ว`, 'success');
       };
@@ -2010,9 +2020,11 @@
         note,
         photoFaceData: claimPhotoState.slots.face.newDataUrl || '',
         photoDocData: claimPhotoState.slots.doc.newDataUrl || '',
+        photoIdCardData: claimPhotoState.slots.idcard.newDataUrl || '',
         photoPassengerListData: claimPhotoState.slots.passengers.newDataUrl || '',
         photoFaceClear: claimPhotoState.slots.face.cleared,
         photoDocClear: claimPhotoState.slots.doc.cleared,
+        photoIdCardClear: claimPhotoState.slots.idcard.cleared,
         photoPassengerListClear: claimPhotoState.slots.passengers.cleared
       });
       state.adminData = updated;
@@ -3234,7 +3246,7 @@
           'ชื่อผู้นำรถ', 'เบอร์โทรผู้นำรถ', 'ชื่อคนขับขี่', 'เบอร์โทรคนขับขี่',
           'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิก', 'จำนวนเงิน', 'สิทธิ์แผ่นจารึก',
           'สำเนารถตู้', 'สำเนาบัตรประชาชน/ใบขับขี่', 'สถานะเอกสาร',
-          'รูปหน้าผู้มาเบิก', 'รูปสำเนารถ/บัตร', 'รูปใบรายชื่อสาธุชน', 'หมายเหตุ'
+          'รูปหน้าผู้มาเบิก', 'รูปสำเนาทะเบียนรถ', 'รูปสำเนาบัตรประชาชน', 'รูปใบรายชื่อสาธุชน', 'หมายเหตุ'
         ],
         state.adminData.leaderBookings.map((r) => {
           const docs = parseLeaderDocs(r);
@@ -3246,7 +3258,7 @@
             docs.vanCopy ? 'มีแล้ว' : 'ยังไม่มี',
             docs.idCopy ? 'มีแล้ว' : 'ยังไม่มี',
             docs.baseStatus,
-            r.photoFaceUrl || '', r.photoDocUrl || '', r.photoPassengerListUrl || '',
+            r.photoFaceUrl || '', r.photoDocUrl || '', r.photoIdCardUrl || '', r.photoPassengerListUrl || '',
             r.note
           ];
         })

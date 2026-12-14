@@ -248,14 +248,14 @@ function ensureDbSheets(ss) {
     'ชื่อ-นามสกุล', 'เบอร์โทร', 'ผู้ประสานงาน', 'จุดออกรถ', 'การเบิกค่ารถ',
     'จำนวนเงินเบิก', 'สิทธิ์แผ่นจารึก', 'สถานะเอกสาร', 'หมายเหตุ', 'สถานะ',
     'ทะเบียนรถ', 'ชื่อคนขับขี่', 'เบอร์โทรคนขับขี่', 'จำนวนผู้โดยสาร',
-    'รูปหน้าผู้มาเบิก', 'รูปสำเนารถ/บัตร', 'รูปใบรายชื่อสาธุชน'
+    'รูปหน้าผู้มาเบิก', 'รูปสำเนาทะเบียนรถ', 'รูปใบรายชื่อสาธุชน', 'รูปสำเนาบัตรประชาชน'
   ];
 
   let leader = ss.getSheetByName(CONFIG.SHEETS.DB_LEADER);
   if (!leader) {
     leader = ss.insertSheet(CONFIG.SHEETS.DB_LEADER);
     leader.appendRow(leaderHeaders);
-  } else if (leader.getLastColumn() < leaderHeaders.length || !cleanStr(leader.getRange(1, 16).getValue())) {
+  } else if (leader.getLastColumn() < leaderHeaders.length || !cleanStr(leader.getRange(1, 23).getValue())) {
     leader.getRange(1, 1, 1, leaderHeaders.length).setValues([leaderHeaders]);
   }
   return { central: central, leader: leader };
@@ -384,7 +384,7 @@ function readLeaderRows(ss) {
   const sheet = ensureDbSheets(ss).leader;
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 22).getValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 23).getValues();
   const rows = [];
   for (let i = 0; i < values.length; i++) {
     const r = values[i];
@@ -412,7 +412,8 @@ function readLeaderRows(ss) {
       passengerCount: Number(r[18]) || 0,
       photoFaceUrl: cleanStr(r[19]),
       photoDocUrl: cleanStr(r[20]),
-      photoPassengerListUrl: cleanStr(r[21])
+      photoPassengerListUrl: cleanStr(r[21]),
+      photoIdCardUrl: cleanStr(r[22])
     });
   }
   return rows;
@@ -590,7 +591,7 @@ function handleBookLeader(ss, payload) {
     id, timestamp, vanType, departDate, returnDate,
     fullName, "'" + phone, coordinator, pickupPoint, reimburse,
     amount, plaqueLevel, docStatus, note, 'active',
-    '', '', '', '', '', '', ''
+    '', '', '', '', '', '', '', ''
   ]);
 
   syncLeaderDisplaySheet(ss);
@@ -747,13 +748,19 @@ function handleAdminSaveLeaderReimbursement(ss, payload) {
     target ? target.photoDocUrl : '',
     payload.photoDocData,
     Boolean(payload.photoDocClear),
-    id + platePart + '_doc_' + stamp
+    id + platePart + '_vehiclereg_' + stamp
   );
   const photoPassengerListUrl = resolvePhotoSlot(
     target ? target.photoPassengerListUrl : '',
     payload.photoPassengerListData,
     Boolean(payload.photoPassengerListClear),
     id + platePart + '_passengers_' + stamp
+  );
+  const photoIdCardUrl = resolvePhotoSlot(
+    target ? target.photoIdCardUrl : '',
+    payload.photoIdCardData,
+    Boolean(payload.photoIdCardClear),
+    id + platePart + '_idcard_' + stamp
   );
 
   const safePhone = phone ? ("'" + phone.replace(/^'+/, '')) : '';
@@ -764,9 +771,9 @@ function handleAdminSaveLeaderReimbursement(ss, payload) {
       vanType, departDate, returnDate, fullName, safePhone, coordinator,
       pickupPoint, reimburse, amount, plaqueLevel, docStatus, note
     ]]);
-    sheet.getRange(target.rowNumber, 16, 1, 7).setValues([[
+    sheet.getRange(target.rowNumber, 16, 1, 8).setValues([[
       vehiclePlate, driverName, safeDriverPhone, passengerCount || '',
-      photoFaceUrl, photoDocUrl, photoPassengerListUrl
+      photoFaceUrl, photoDocUrl, photoPassengerListUrl, photoIdCardUrl
     ]]);
   } else {
     const timestamp = formatThaiTimestamp(new Date());
@@ -775,7 +782,7 @@ function handleAdminSaveLeaderReimbursement(ss, payload) {
       fullName, safePhone, coordinator, pickupPoint, reimburse,
       amount, plaqueLevel, docStatus, note, 'active',
       vehiclePlate, driverName, safeDriverPhone, passengerCount || '',
-      photoFaceUrl, photoDocUrl, photoPassengerListUrl
+      photoFaceUrl, photoDocUrl, photoPassengerListUrl, photoIdCardUrl
     ]);
   }
 
