@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <!-- Connection Mode Banner -->
@@ -459,6 +459,7 @@
             <button type="button" class="tab-btn active" data-admin-tab="daily">📅 สรุปรายวัน (แยกไป / กลับ)</button>
             <button type="button" class="tab-btn" data-admin-tab="central">🚐 รายชื่อขึ้นรถ (ไป / กลับ)</button>
             <button type="button" class="tab-btn" data-admin-tab="leader">📋 รายการผู้นำรถ &amp; เบิกจ่าย</button>
+            <button type="button" class="tab-btn" data-admin-tab="finance">💰 สรุปส่งเบิกการเงิน</button>
             <button type="button" class="tab-btn" data-admin-tab="settings">⚙️ ตั้งค่างาน / เปลี่ยนหัวเว็บ</button>
           </div>
         </div>
@@ -595,7 +596,77 @@
           </div>
         </div>
 
-        <!-- Tab 4: Event Header / Template Settings -->
+        <!-- Tab 4: Finance Reimbursement Summary & Pre-Submission Checklist -->
+        <div id="admin-tab-finance" class="admin-tab-panel hidden">
+          <div class="finance-kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">รายการขอเบิกค่ารถ (ตามตัวกรอง)</div>
+              <div class="kpi-value" id="finKpiCount">0 คัน</div>
+              <div class="kpi-sub" id="finKpiPaxSub">ผู้โดยสารรวม 0 คน</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">ยอดเงินส่งเบิกรวม</div>
+              <div class="kpi-value" id="finKpiAmount">0 บ.</div>
+              <div class="kpi-sub" id="finKpiBudgetSub">คงเหลือจากงบ 0 บ.</div>
+            </div>
+            <div class="kpi-card fin-kpi-ok">
+              <div class="kpi-label">✅ เอกสารครบ พร้อมส่งเบิก</div>
+              <div class="kpi-value" id="finKpiReady" style="color: var(--emerald);">0 คัน</div>
+              <div class="kpi-sub" id="finKpiReadyAmt">รวม 0 บ. (ครบ 4/4 ภาพ + ข้อมูลรถ)</div>
+            </div>
+            <div class="kpi-card fin-kpi-warn">
+              <div class="kpi-label">⚠️ ยังขาดเอกสาร / ข้อมูล</div>
+              <div class="kpi-value" id="finKpiMissing" style="color: var(--danger);">0 คัน</div>
+              <div class="kpi-sub">คลิกปุ่ม "📸 เติมข้อมูล" เพื่อเก็บให้ครบก่อนส่งแฟ้ม</div>
+            </div>
+          </div>
+
+          <div class="filter-row" style="justify-content: space-between;">
+            <div class="filter-row" style="margin-bottom: 0;">
+              <select id="filterFinanceDay" class="input">
+                <option value="all">ทุกวัน (21–27 ธ.ค.)</option>
+              </select>
+              <select id="filterFinanceReady" class="input">
+                <option value="all">ความครบถ้วน: ทั้งหมด</option>
+                <option value="ready">✅ เฉพาะครบพร้อมส่งเบิก (4/4)</option>
+                <option value="missing">⚠️ เฉพาะที่ยังขาดเอกสาร/ข้อมูล</option>
+              </select>
+              <select id="filterFinanceDocStatus" class="input">
+                <option value="all">สถานะเอกสาร: ทั้งหมด</option>
+                <option value="รอรับเอกสาร">รอรับเอกสาร</option>
+                <option value="ตรวจรับแล้ว">ตรวจรับแล้ว</option>
+                <option value="เบิกจ่ายแล้ว">เบิกจ่ายแล้ว</option>
+              </select>
+              <input id="filterFinanceSearch" type="search" class="input" placeholder="ค้นหาเลขที่ PV, ทะเบียนรถ, ชื่อ..." style="min-width: 220px;" />
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="btnOpenFinanceCover" class="btn btn-primary btn-sm">🖨️ พิมพ์ใบปะหน้าสรุปส่งเบิก (A4)</button>
+              <button type="button" id="btnExportFinanceCsv" class="btn btn-outline btn-sm">⬇️ ส่งออก CSV ส่งเบิกการเงิน</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>เลขที่ใบเบิก</th>
+                  <th>วันที่</th>
+                  <th>ทะเบียนรถ / ประเภท</th>
+                  <th>ผู้รับเงิน / ผู้นำรถ</th>
+                  <th>จุดออกรถ / ผู้โดยสาร</th>
+                  <th style="text-align: right;">จำนวนเงิน (บาท)</th>
+                  <th>ความครบถ้วนก่อนส่งเบิก</th>
+                  <th>สถานะ</th>
+                  <th>จัดการด่วน</th>
+                </tr>
+              </thead>
+              <tbody id="adminFinanceBody"></tbody>
+              <tfoot id="adminFinanceFoot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 5: Event Header / Template Settings -->
         <div id="admin-tab-settings" class="admin-tab-panel hidden">
           <div class="card-panel">
             <div class="section-header" style="margin-bottom: 16px;">
@@ -1030,7 +1101,11 @@
 
           <div class="claim-section-title">1. หัวเอกสารและวันที่</div>
           <div class="form-grid">
-            <div class="field full">
+            <div class="field">
+              <label for="vcVoucherNo">เลขที่ใบสำคัญรับเงิน (ตรงกับใบปะหน้า &amp; A4)</label>
+              <input id="vcVoucherNo" type="text" class="input" placeholder="เช่น PV-69-001" />
+            </div>
+            <div class="field">
               <label for="vcLocation">ที่ (สถานที่เขียน)</label>
               <input id="vcLocation" type="text" class="input" placeholder="เช่น ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา" />
             </div>
@@ -1187,10 +1262,65 @@
     </div>
   </div>
 
+  <!-- Admin Finance Cover Sheet Print Modal (ใบปะหน้าสรุปส่งเบิกการเงิน A4) -->
+  <div id="financeCoverModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box modal-box-voucher">
+      <button type="button" class="modal-close" id="btnCloseFinanceCover" aria-label="ปิด">✕</button>
+      <div class="section-eyebrow">Admin • ใบปะหน้าสรุปส่งเบิกการเงินรวม (ขนาด A4)</div>
+      <h3 style="color: var(--maroon); margin-bottom: 12px;">🖨️ พิมพ์ใบปะหน้าสรุปส่งเบิกค่ารถ</h3>
+
+      <div class="docprint-toolbar">
+        <div class="form-grid" style="gap: 10px;">
+          <div class="field">
+            <label for="fcTitle">หัวข้อเอกสารส่งเบิก</label>
+            <input id="fcTitle" type="text" class="input" placeholder="สรุปใบสำคัญรับเงินและขอเบิกค่ารถตู้" />
+          </div>
+          <div class="field">
+            <label for="fcBatchRef">เลขที่ชุดส่งเบิก / วันที่ส่งเบิก</label>
+            <input id="fcBatchRef" type="text" class="input" placeholder="เช่น ชุดที่ 1 / วันที่ 27 ธ.ค. 2569" />
+          </div>
+          <div class="field">
+            <label for="fcScope">รายการที่นำมารวมในใบปะหน้า</label>
+            <select id="fcScope" class="input">
+              <option value="filtered">📋 ตามตัวกรองในหน้าตารางส่งเบิกปัจจุบัน</option>
+              <option value="ready-only">✅ เฉพาะคันที่เอกสารครบพร้อมส่งเบิก (4/4)</option>
+              <option value="all-reimburse">📑 รวมทุกคันที่ขอเบิกทั้งหมด (21–27 ธ.ค.)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fcDepartment">หน่วยงาน / ฝ่ายที่ส่งเบิก</label>
+            <input id="fcDepartment" type="text" class="input" placeholder="เช่น ฝ่ายจัดรถตู้ ศูนย์พุทธศาสตร์ศึกษา DCI" />
+          </div>
+          <div class="field">
+            <label for="fcPreparer">ผู้จัดทำ / ผู้ส่งเบิก (ชื่อใต้ลายเซ็น)</label>
+            <input id="fcPreparer" type="text" class="input" placeholder="เว้นว่างเพื่อให้เขียนชื่อเอง" />
+          </div>
+          <div class="field">
+            <label for="fcChecker">ผู้ตรวจสอบ (ชื่อใต้ลายเซ็น)</label>
+            <input id="fcChecker" type="text" class="input" placeholder="เว้นว่างเพื่อให้เขียนชื่อเอง" />
+          </div>
+          <div class="field full">
+            <label for="fcApprover">ผู้อนุมัติ / ฝ่ายการเงิน (ชื่อใต้ลายเซ็น)</label>
+            <input id="fcApprover" type="text" class="input" placeholder="เว้นว่างเพื่อให้เขียนชื่อเอง" />
+          </div>
+        </div>
+      </div>
+
+      <div class="docprint-preview-wrap">
+        <div id="financeCoverPreviewSheet" class="finance-cover-paper"></div>
+      </div>
+
+      <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+        <button type="button" id="btnCloseFinanceCoverBottom" class="btn btn-outline">ปิด</button>
+        <button type="button" id="btnDoPrintFinanceCover" class="btn btn-primary">🖨️ สั่งพิมพ์ใบปะหน้าสรุปส่งเบิก (A4)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

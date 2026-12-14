@@ -1041,6 +1041,7 @@
     renderDailyManifest();
     renderAdminCentralTable();
     renderAdminLeaderTable();
+    renderAdminFinanceTab();
   }
 
   function buildAdminDailyRows() {
@@ -1374,9 +1375,13 @@
       const coordHint = r.coordinator ? `<div class="field-hint">ประสาน: ${escapeHtml(r.coordinator)}</div>` : '';
       const capPrefix = `${r.id}${r.vehiclePlate ? ' (' + r.vehiclePlate + ')' : ''} — ${r.fullName}`;
 
+      const pvCode = r.reimburse === 'เบิก' ? getVoucherNo(r) : '';
       return `
       <tr>
-        <td style="white-space: nowrap;"><strong>${r.departDate}–${r.returnDate} ธ.ค.</strong><br /><span class="field-hint">${escapeHtml(r.id)}</span></td>
+        <td style="white-space: nowrap;">
+          <strong>${r.departDate}–${r.returnDate} ธ.ค.</strong><br />
+          ${pvCode ? `<span class="pv-code">${escapeHtml(pvCode)}</span>` : `<span class="field-hint">${escapeHtml(r.id)}</span>`}
+        </td>
         <td>
           <strong>${escapeHtml(r.vanType)}</strong>
           ${plateHtml}
@@ -1687,8 +1692,10 @@
         id,
         docStatus: fullStatus
       });
+      applyLocalIdCardFallback(updated);
       state.adminData = updated;
       renderAdminLeaderTable();
+      renderAdminFinanceTab();
       showToast(`อัปเดตสถานะเอกสารเป็น "${docStatus}" แล้ว`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -1713,8 +1720,10 @@
         id,
         docStatus: fullStatus
       });
+      applyLocalIdCardFallback(updated);
       state.adminData = updated;
       renderAdminLeaderTable();
+      renderAdminFinanceTab();
       showToast('บันทึกการตรวจรับเอกสารลง Google Sheets แล้ว', 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -2299,9 +2308,10 @@
     }
 
     $('#voucherModalTitle').textContent = sourceRow && sourceRow.id
-      ? `🖨️ ออกใบสำคัญรับเงิน (${sourceRow.vehiclePlate || sourceRow.id} • ${sourceRow.fullName || ''})`
+      ? `🖨️ ออกใบสำคัญรับเงิน (${getVoucherNo(sourceRow)} • ${sourceRow.vehiclePlate || sourceRow.id})`
       : '🖨️ ออกใบสำคัญรับเงิน (ขนาดครึ่ง A4)';
 
+    if ($('#vcVoucherNo')) $('#vcVoucherNo').value = sourceRow && sourceRow.id ? getVoucherNo(sourceRow) : '';
     $('#vcLocation').value = 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
     $('#vcDay').value = sourceRow && sourceRow.departDate ? String(sourceRow.departDate) : String(new Date().getDate());
     $('#vcMonth').value = 'ธันวาคม';
@@ -2482,6 +2492,7 @@
     }
 
     return {
+      voucherNo: $('#vcVoucherNo')?.value.trim() || '',
       location: $('#vcLocation')?.value.trim() || '',
       day: $('#vcDay')?.value.trim() || '',
       month: $('#vcMonth')?.value.trim() || '',
@@ -2540,12 +2551,16 @@
     }
 
     const totalBs = splitBahtSatang(v.total);
+    const voucherNoBadge = v.voucherNo
+      ? `<div style="position: absolute; top: 8px; left: 10px; font-size: 11px; font-weight: 700; color: #111;">เลขที่ ${escapeHtml(v.voucherNo)}</div>`
+      : '';
     const copyBadge = copyTag
-      ? `<div style="position: absolute; top: 10px; right: 14px; font-size: 10.5px; border: 1px solid #444; padding: 1px 6px; border-radius: 3px;">${escapeHtml(copyTag)}</div>`
+      ? `<div style="position: absolute; top: 8px; right: 10px; font-size: 10.5px; border: 1px solid #444; padding: 1px 6px; border-radius: 3px;">${escapeHtml(copyTag)}</div>`
       : '';
 
     return `
       <div style="position: relative;">
+        ${voucherNoBadge}
         ${copyBadge}
         <div class="vp-title">ใบสำคัญรับเงิน</div>
 
@@ -2979,7 +2994,7 @@
           <div><strong>ชื่อคนขับขี่:</strong> ${escapeHtml(r.driverName || '–')} &nbsp;<strong>โทร:</strong> ${escapeHtml(r.driverPhone || '–')}</div>
           <div><strong>ชื่อผู้นำรถ:</strong> ${escapeHtml(r.fullName || '–')} &nbsp;<strong>โทร:</strong> ${escapeHtml(r.phone || '–')}</div>
           <div><strong>จุดออกรถ:</strong> ${escapeHtml(r.pickupPoint || '–')}</div>
-          <div><strong>จำนวนผู้โดยสาร:</strong> ${Number(r.passengerCount) > 0 ? `${Number(r.passengerCount)} คน` : '–'} &nbsp;|&nbsp; <strong>รหัส:</strong> ${escapeHtml(r.id || '–')}</div>
+          <div><strong>จำนวนผู้โดยสาร:</strong> ${Number(r.passengerCount) > 0 ? `${Number(r.passengerCount)} คน` : '–'} &nbsp;|&nbsp; <strong>เลขที่ใบเบิก:</strong> ${escapeHtml(getVoucherNo(r) || r.id || '–')}</div>
         </div>
       </div>
 
@@ -3200,6 +3215,487 @@
     setTimeout(triggerPrintOnce, 6000);
   }
 
+  // ============================================================
+  // Finance Reimbursement Summary, Voucher No (PV) & Cover Sheet A4
+  // ============================================================
+  const FINANCE_COVER_PREFS_KEY = 'van_prompt_finance_cover_prefs_v1';
+
+  function getVoucherNo(row) {
+    if (!row || !row.id) return '';
+    const match = String(row.id).match(/(\d+)/);
+    if (!match) return `PV-69-${row.id}`;
+    return `PV-69-${String(Number(match[1])).padStart(3, '0')}`;
+  }
+
+  function evaluateLeaderReadiness(row) {
+    const missingPhotos = [];
+    if (!row.photoFaceUrl) missingPhotos.push('รูปหน้าผู้เบิก');
+    if (!row.photoDocUrl) missingPhotos.push('สำเนารถ');
+    if (!row.photoIdCardUrl) missingPhotos.push('สำเนาบัตร ปชช.');
+    if (!row.photoPassengerListUrl) missingPhotos.push('ใบรายชื่อ');
+
+    const missingInfo = [];
+    if (!row.vehiclePlate) missingInfo.push('ทะเบียนรถ');
+    if (!row.driverName) missingInfo.push('ชื่อคนขับ');
+    if (!Number(row.passengerCount) || Number(row.passengerCount) <= 0) missingInfo.push('จำนวนผู้โดยสาร');
+    if (!Number(row.amount) || Number(row.amount) <= 0) missingInfo.push('ยอดเงินเบิก');
+
+    const photoCount = 4 - missingPhotos.length;
+    const missingAll = [...missingPhotos, ...missingInfo];
+    return {
+      photoCount,
+      missingPhotos,
+      missingInfo,
+      missingAll,
+      isReady: missingAll.length === 0
+    };
+  }
+
+  function getFilteredFinanceRows() {
+    const data = state.adminData;
+    if (!data) return [];
+    const dayFilter = $('#filterFinanceDay')?.value || 'all';
+    const readyFilter = $('#filterFinanceReady')?.value || 'all';
+    const docStatusFilter = $('#filterFinanceDocStatus')?.value || 'all';
+    const q = ($('#filterFinanceSearch')?.value || '').trim().toLowerCase();
+
+    const rows = data.leaderBookings
+      .filter((r) => r.reimburse === 'เบิก')
+      .map((r) => ({
+        row: r,
+        pvNo: getVoucherNo(r),
+        docs: parseLeaderDocs(r),
+        check: evaluateLeaderReadiness(r)
+      }))
+      .filter(({ row, pvNo, docs, check }) => {
+        if (dayFilter !== 'all' && Number(row.departDate) !== Number(dayFilter)) return false;
+        if (readyFilter === 'ready' && !check.isReady) return false;
+        if (readyFilter === 'missing' && check.isReady) return false;
+        if (docStatusFilter !== 'all' && docs.baseStatus !== docStatusFilter) return false;
+        if (q) {
+          const hay = `${pvNo} ${row.id} ${row.vehiclePlate || ''} ${row.driverName || ''} ${row.driverPhone || ''} ${row.fullName || ''} ${row.phone || ''} ${row.pickupPoint || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    rows.sort((a, b) => a.pvNo.localeCompare(b.pvNo));
+    return rows;
+  }
+
+  function renderAdminFinanceTab() {
+    const tbody = $('#adminFinanceBody');
+    const tfoot = $('#adminFinanceFoot');
+    if (!tbody || !tfoot || !state.adminData) return;
+
+    const rows = getFilteredFinanceRows();
+    const budget = state.adminData.budget || { plannedBudget: CFG.PLANNED_BUDGET, totalLeaderReimburse: 0 };
+
+    const totalAmt = rows.reduce((s, x) => s + Number(x.row.amount || 0), 0);
+    const totalPax = rows.reduce((s, x) => s + Number(x.row.passengerCount || 0), 0);
+    const readyRows = rows.filter((x) => x.check.isReady);
+    const readyAmt = readyRows.reduce((s, x) => s + Number(x.row.amount || 0), 0);
+    const missingCount = rows.length - readyRows.length;
+    const remainBudget = Number(budget.plannedBudget || CFG.PLANNED_BUDGET) - Number(budget.totalLeaderReimburse || 0);
+
+    if ($('#finKpiCount')) $('#finKpiCount').textContent = `${rows.length} คัน`;
+    if ($('#finKpiPaxSub')) $('#finKpiPaxSub').textContent = `ผู้โดยสารรวม ${totalPax.toLocaleString()} คน`;
+    if ($('#finKpiAmount')) $('#finKpiAmount').textContent = `${totalAmt.toLocaleString()} บ.`;
+    if ($('#finKpiBudgetSub')) $('#finKpiBudgetSub').textContent = `งบตั้งไว้ ${Number(budget.plannedBudget || CFG.PLANNED_BUDGET).toLocaleString()} บ. (คงเหลือ ${remainBudget.toLocaleString()} บ.)`;
+    if ($('#finKpiReady')) $('#finKpiReady').textContent = `${readyRows.length} คัน`;
+    if ($('#finKpiReadyAmt')) $('#finKpiReadyAmt').textContent = `รวม ${readyAmt.toLocaleString()} บ. (ครบ 4/4 ภาพ + ข้อมูลรถ)`;
+    if ($('#finKpiMissing')) $('#finKpiMissing').textContent = `${missingCount} คัน`;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 28px; color: var(--ink-muted);">ไม่พบรายการขอเบิกค่ารถตามเงื่อนไขที่เลือก</td></tr>`;
+      tfoot.innerHTML = '';
+      return;
+    }
+
+    const docOptions = ['รอรับเอกสาร', 'ตรวจรับแล้ว', 'เบิกจ่ายแล้ว', 'ไม่ต้องเบิก'];
+
+    tbody.innerHTML = rows.map(({ row, pvNo, docs, check }) => {
+      const readinessHtml = check.isReady
+        ? `<span class="badge badge-green">✅ พร้อมส่งเบิก (4/4 ภาพ)</span>`
+        : `
+          <span class="badge badge-maroon">⚠️ ภาพ ${check.photoCount}/4 • ยังไม่ครบ</span>
+          <div class="missing-tags">
+            ${check.missingAll.map((m) => `<span class="missing-tag">ขาด: ${escapeHtml(m)}</span>`).join('')}
+          </div>
+        `;
+
+      const payeeName = row.driverName || row.fullName;
+      const leaderSub = row.driverName && row.driverName !== row.fullName
+        ? `<div class="field-hint">ผู้นำรถ: ${escapeHtml(row.fullName)}</div>`
+        : '';
+
+      return `
+        <tr>
+          <td><span class="pv-code">${escapeHtml(pvNo)}</span></td>
+          <td style="white-space: nowrap;"><strong>${row.departDate}${row.returnDate !== row.departDate ? '–' + row.returnDate : ''} ธ.ค.</strong></td>
+          <td>
+            <strong>${escapeHtml(row.vehiclePlate || 'ยังไม่ระบุทะเบียน')}</strong><br />
+            <span class="field-hint">${escapeHtml(row.vanType)}</span>
+          </td>
+          <td>
+            <strong>${escapeHtml(payeeName)}</strong><br />
+            <span class="field-hint">${escapeHtml(row.driverPhone || row.phone || '–')}</span>
+            ${leaderSub}
+          </td>
+          <td>
+            ${escapeHtml(row.pickupPoint || '–')}<br />
+            <span class="field-hint">👥 ${Number(row.passengerCount) > 0 ? `${Number(row.passengerCount)} คน` : 'ยังไม่ระบุคน'}</span>
+          </td>
+          <td style="text-align: right; white-space: nowrap;"><strong>${Number(row.amount || 0).toLocaleString()}</strong></td>
+          <td>${readinessHtml}</td>
+          <td>
+            <select class="input" style="padding: 5px 8px; font-size: 0.82rem; min-width: 118px;" data-leader-doc="${escapeHtml(row.id)}">
+              ${docOptions.map((opt) => `<option value="${opt}" ${docs.baseStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            </select>
+          </td>
+          <td style="white-space: nowrap;">
+            <div style="display: flex; gap: 5px;">
+              <button type="button" class="btn btn-gold btn-sm" data-claim-leader="${escapeHtml(row.id)}">📸 เติมข้อมูล</button>
+              <button type="button" class="btn btn-outline btn-sm" data-voucher-leader="${escapeHtml(row.id)}" title="พิมพ์ใบสำคัญรับเงิน (ครึ่ง A4)">🖨️ ใบเสร็จ</button>
+              <button type="button" class="btn btn-outline btn-sm" data-docprint-leader="${escapeHtml(row.id)}" title="พิมพ์หลักฐาน A4 4 ช่อง">📑 A4</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tfoot.innerHTML = `
+      <tr>
+        <td colspan="4">รวมรายการขอเบิกทั้งหมด ${rows.length} คัน (พร้อมส่งเบิก ${readyRows.length} คัน)</td>
+        <td>ผู้โดยสารรวม ${totalPax.toLocaleString()} คน</td>
+        <td style="text-align: right; white-space: nowrap; color: var(--maroon);">${totalAmt.toLocaleString()} บ.</td>
+        <td colspan="3">${totalAmt > 0 ? `(${escapeHtml(toThaiBahtText(totalAmt))})` : ''}</td>
+      </tr>
+    `;
+  }
+
+  function loadFinanceCoverPrefs() {
+    try {
+      const raw = localStorage.getItem(FINANCE_COVER_PREFS_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveFinanceCoverPrefs() {
+    try {
+      localStorage.setItem(FINANCE_COVER_PREFS_KEY, JSON.stringify({
+        department: $('#fcDepartment')?.value.trim() || '',
+        preparer: $('#fcPreparer')?.value.trim() || '',
+        checker: $('#fcChecker')?.value.trim() || '',
+        approver: $('#fcApprover')?.value.trim() || ''
+      }));
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
+  function getFinanceCoverRows() {
+    const scope = $('#fcScope')?.value || 'filtered';
+    if (scope === 'filtered') return getFilteredFinanceRows();
+    const allReimburse = (state.adminData?.leaderBookings || [])
+      .filter((r) => r.reimburse === 'เบิก')
+      .map((r) => ({
+        row: r,
+        pvNo: getVoucherNo(r),
+        docs: parseLeaderDocs(r),
+        check: evaluateLeaderReadiness(r)
+      }))
+      .sort((a, b) => a.pvNo.localeCompare(b.pvNo));
+
+    if (scope === 'ready-only') {
+      return allReimburse.filter((x) => x.check.isReady);
+    }
+    return allReimburse;
+  }
+
+  function buildFinanceCoverInnerHtml() {
+    const rows = getFinanceCoverRows();
+    const s = state.settings || getDefaultEventSettings();
+    const budget = state.adminData?.budget || { plannedBudget: CFG.PLANNED_BUDGET, totalLeaderReimburse: 0 };
+    const title = $('#fcTitle')?.value.trim() || 'ใบปะหน้าสรุปส่งเบิกค่ารถตู้';
+    const batchRef = $('#fcBatchRef')?.value.trim() || '';
+    const department = $('#fcDepartment')?.value.trim() || 'ฝ่ายจัดรถตู้ ศูนย์พุทธศาสตร์ศึกษา DCI';
+    const preparer = $('#fcPreparer')?.value.trim() || '';
+    const checker = $('#fcChecker')?.value.trim() || '';
+    const approver = $('#fcApprover')?.value.trim() || '';
+
+    const totalAmt = rows.reduce((sum, x) => sum + Number(x.row.amount || 0), 0);
+    const totalPax = rows.reduce((sum, x) => sum + Number(x.row.passengerCount || 0), 0);
+    const plannedBudget = Number(budget.plannedBudget || CFG.PLANNED_BUDGET);
+    const allClaimed = Number(budget.totalLeaderReimburse || 0);
+    const remainBudget = plannedBudget - allClaimed;
+
+    const tableRowsHtml = rows.length > 0
+      ? rows.map(({ row, pvNo, check }, idx) => {
+          const payee = row.driverName || row.fullName;
+          const dateTxt = `${row.departDate}${row.returnDate !== row.departDate ? '–' + row.returnDate : ''} ธ.ค.`;
+          return `
+            <tr>
+              <td class="center">${idx + 1}</td>
+              <td class="center" style="white-space: nowrap; font-weight: 600;">${escapeHtml(pvNo)}</td>
+              <td class="center" style="white-space: nowrap;">${escapeHtml(dateTxt)}</td>
+              <td>${escapeHtml(row.vehiclePlate || '–')}<div style="font-size: 10.5px; color: #444;">${escapeHtml(row.vanType)}</div></td>
+              <td>${escapeHtml(payee)}${row.driverName && row.driverName !== row.fullName ? `<div style="font-size: 10.5px; color: #444;">ผู้นำรถ: ${escapeHtml(row.fullName)}</div>` : ''}</td>
+              <td>${escapeHtml(row.pickupPoint || '–')}</td>
+              <td class="center">${Number(row.passengerCount) > 0 ? Number(row.passengerCount) : '–'}</td>
+              <td class="center" style="white-space: nowrap;">${check.photoCount}/4 ภาพ</td>
+              <td class="num">${Number(row.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            </tr>
+          `;
+        }).join('')
+      : `<tr><td colspan="9" class="center" style="padding: 18px; color: #666;">ไม่มีรายการขอเบิกในเงื่อนไขที่เลือก</td></tr>`;
+
+    return `
+      <div class="fc-head">
+        <h2>${escapeHtml(title)}</h2>
+        <div class="fc-sub">${escapeHtml(s.title || '')} (${escapeHtml(s.dateRange || '')})</div>
+      </div>
+
+      <div class="fc-meta-bar">
+        <div><strong>หน่วยงานที่ส่งเบิก:</strong> ${escapeHtml(department)}</div>
+        <div><strong>อ้างอิง/ชุดส่งเบิก:</strong> ${escapeHtml(batchRef || '–')} &nbsp;|&nbsp; <strong>วันที่พิมพ์:</strong> ${escapeHtml(new Date().toLocaleDateString('th-TH'))}</div>
+      </div>
+
+      <table class="fc-table">
+        <thead>
+          <tr>
+            <th style="width: 34px;">ลำดับ</th>
+            <th style="width: 78px;">เลขที่ใบเบิก</th>
+            <th style="width: 56px;">วันที่</th>
+            <th style="width: 100px;">ทะเบียน / รถ</th>
+            <th>ผู้รับเงิน / ผู้นำรถ</th>
+            <th>จุดออกรถ</th>
+            <th style="width: 46px;">คน</th>
+            <th style="width: 58px;">หลักฐาน</th>
+            <th style="width: 82px;">จำนวนเงิน (บ.)</th>
+          </tr>
+        </thead>
+        <tbody>${tableRowsHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="6" style="text-align: right;">รวมทั้งสิ้น (${rows.length} คัน)</td>
+            <td class="center">${totalPax > 0 ? totalPax : '–'}</td>
+            <td class="center">ชุดแนบ</td>
+            <td class="num">${totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="fc-baht-text">
+        จำนวนเงินขอเบิกรวมทั้งสิ้น (ตัวอักษร): &nbsp; ${escapeHtml(totalAmt > 0 ? `(${toThaiBahtText(totalAmt)})` : '–')}
+      </div>
+
+      <div class="fc-budget-box">
+        <div><strong>งบประมาณที่ตั้งไว้:</strong><br />${plannedBudget.toLocaleString()} บาท</div>
+        <div><strong>ยอดส่งเบิกชุดนี้ (${rows.length} คัน):</strong><br />${totalAmt.toLocaleString()} บาท</div>
+        <div><strong>งบคงเหลือรวมทุกชุด:</strong><br />${remainBudget.toLocaleString()} บาท</div>
+      </div>
+
+      <div class="fc-sign-grid">
+        <div class="fc-sign-col">
+          <div>ผู้จัดทำ / ผู้ส่งเบิก</div>
+          <div class="fc-sign-line"></div>
+          <div>(${escapeHtml(preparer || '..................................................')})</div>
+          <div style="font-size: 11px;">วันที่ ........./........./.............</div>
+        </div>
+        <div class="fc-sign-col">
+          <div>ผู้ตรวจสอบ</div>
+          <div class="fc-sign-line"></div>
+          <div>(${escapeHtml(checker || '..................................................')})</div>
+          <div style="font-size: 11px;">วันที่ ........./........./.............</div>
+        </div>
+        <div class="fc-sign-col">
+          <div>ผู้อนุมัติ / ฝ่ายการเงิน</div>
+          <div class="fc-sign-line"></div>
+          <div>(${escapeHtml(approver || '..................................................')})</div>
+          <div style="font-size: 11px;">วันที่ ........./........./.............</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderFinanceCoverPreview() {
+    const el = $('#financeCoverPreviewSheet');
+    if (!el) return;
+    el.innerHTML = buildFinanceCoverInnerHtml();
+  }
+
+  function openFinanceCoverModal() {
+    const prefs = loadFinanceCoverPrefs();
+    const s = state.settings || getDefaultEventSettings();
+    if ($('#fcTitle')) $('#fcTitle').value = `ใบปะหน้าสรุปส่งเบิกค่ารถตู้ — ${s.shortTitle || 'งานบุญ'}`;
+    if ($('#fcBatchRef')) $('#fcBatchRef').value = `ชุดที่ 1 • วันที่ ${new Date().toLocaleDateString('th-TH')}`;
+    if ($('#fcDepartment')) $('#fcDepartment').value = prefs.department || 'ฝ่ายจัดรถตู้ ศูนย์พุทธศาสตร์ศึกษา DCI';
+    if ($('#fcPreparer')) $('#fcPreparer').value = prefs.preparer || '';
+    if ($('#fcChecker')) $('#fcChecker').value = prefs.checker || '';
+    if ($('#fcApprover')) $('#fcApprover').value = prefs.approver || '';
+    if ($('#fcScope')) $('#fcScope').value = 'filtered';
+
+    renderFinanceCoverPreview();
+    $('#financeCoverModal').classList.add('open');
+  }
+
+  function printFinanceCoverSheetA4() {
+    saveFinanceCoverPrefs();
+    const innerHtml = buildFinanceCoverInnerHtml();
+
+    const printDocHtml = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ใบปะหน้าสรุปส่งเบิกค่ารถตู้ (A4)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      color: #000;
+      font-family: 'Sarabun', 'TH Sarabun New', 'Tahoma', sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .fc-sheet {
+      width: 100%;
+      min-height: 274mm;
+      display: flex;
+      flex-direction: column;
+    }
+    .fc-head {
+      text-align: center;
+      border-bottom: 2px solid #111;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .fc-head h2 {
+      font-size: 19px;
+      font-weight: 700;
+      margin: 0 0 3px;
+    }
+    .fc-head .fc-sub {
+      font-size: 13.5px;
+    }
+    .fc-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      margin-bottom: 10px;
+    }
+    .fc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .fc-table th, .fc-table td {
+      border: 1px solid #111;
+      padding: 5px 6px;
+      vertical-align: middle;
+    }
+    .fc-table thead th {
+      background: #efefef;
+      font-weight: 700;
+      text-align: center;
+    }
+    .fc-table td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .fc-table td.center {
+      text-align: center;
+    }
+    .fc-table tfoot td {
+      background: #f8f8f8;
+      font-weight: 700;
+    }
+    .fc-baht-text {
+      border: 1px solid #111;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .fc-budget-box {
+      border: 1px solid #111;
+      background: #f9f9f9;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .fc-sign-grid {
+      margin-top: auto;
+      padding-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      text-align: center;
+      font-size: 12.5px;
+      page-break-inside: avoid;
+    }
+    .fc-sign-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .fc-sign-line {
+      width: 90%;
+      border-bottom: 1px dotted #111;
+      height: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div class="fc-sheet">${innerHtml}</div>
+</body>
+</html>`;
+
+    let iframe = $('#financeCoverPrintFrame');
+    if (iframe) iframe.remove();
+    iframe = document.createElement('iframe');
+    iframe.id = 'financeCoverPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = '210mm';
+    iframe.style.height = '297mm';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
+    document.body.appendChild(iframe);
+
+    let printed = false;
+    const doPrint = () => {
+      if (printed) return;
+      printed = true;
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    };
+    iframe.onload = () => setTimeout(doPrint, 250);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printDocHtml);
+    doc.close();
+    setTimeout(doPrint, 600);
+  }
+
   function closeModal(selector) {
     if (selector === '#claimModal') {
       stopWebcam();
@@ -3405,6 +3901,10 @@
     $('#filterLeaderDay').addEventListener('change', renderAdminLeaderTable);
     $('#filterLeaderReimburse').addEventListener('change', renderAdminLeaderTable);
     $('#filterLeaderSearch').addEventListener('input', renderAdminLeaderTable);
+    $('#filterFinanceDay')?.addEventListener('change', renderAdminFinanceTab);
+    $('#filterFinanceReady')?.addEventListener('change', renderAdminFinanceTab);
+    $('#filterFinanceDocStatus')?.addEventListener('change', renderAdminFinanceTab);
+    $('#filterFinanceSearch')?.addEventListener('input', renderAdminFinanceTab);
 
     document.addEventListener('change', (e) => {
       const docSel = e.target.closest('[data-leader-doc]');
@@ -3498,6 +3998,44 @@
     });
     $('#dpOrientation')?.addEventListener('change', renderDocPrintPreview);
     $('#btnDoPrintDocsA4')?.addEventListener('click', printDocSheetA4);
+
+    // Finance Cover Sheet Modal & CSV controls
+    $('#btnOpenFinanceCover')?.addEventListener('click', openFinanceCoverModal);
+    $('#btnCloseFinanceCover')?.addEventListener('click', () => closeModal('#financeCoverModal'));
+    $('#btnCloseFinanceCoverBottom')?.addEventListener('click', () => closeModal('#financeCoverModal'));
+    $('#financeCoverModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'financeCoverModal') closeModal('#financeCoverModal');
+    });
+    ['#fcTitle', '#fcBatchRef', '#fcScope', '#fcDepartment', '#fcPreparer', '#fcChecker', '#fcApprover'].forEach((sel) => {
+      $(sel)?.addEventListener('input', renderFinanceCoverPreview);
+      $(sel)?.addEventListener('change', renderFinanceCoverPreview);
+    });
+    $('#btnDoPrintFinanceCover')?.addEventListener('click', printFinanceCoverSheetA4);
+
+    $('#btnExportFinanceCsv')?.addEventListener('click', () => {
+      const rows = getFilteredFinanceRows();
+      downloadCsv(
+        'สรุปส่งเบิกการเงิน_ค่ารถตู้_21-27ธค69.csv',
+        [
+          'ลำดับ', 'เลขที่ใบเบิก (PV)', 'รหัส (ID)', 'วันที่เดินทางไป', 'วันที่เดินทางกลับ',
+          'ทะเบียนรถ', 'ประเภทรถ', 'ชื่อคนขับ/ผู้รับเงิน', 'เบอร์โทรคนขับ',
+          'ชื่อผู้นำรถ', 'เบอร์โทรผู้นำรถ', 'จุดออกรถ', 'จำนวนผู้โดยสาร',
+          'จำนวนเงินเบิก (บาท)', 'ความครบถ้วนก่อนส่งเบิก', 'จำนวนภาพหลักฐาน', 'รายการที่ยังขาด',
+          'สถานะเอกสาร', 'รูปหน้าผู้มาเบิก', 'รูปสำเนาทะเบียนรถ', 'รูปสำเนาบัตรประชาชน', 'รูปใบรายชื่อสาธุชน'
+        ],
+        rows.map(({ row, pvNo, docs, check }, idx) => [
+          idx + 1, pvNo, row.id, row.departDate, row.returnDate,
+          row.vehiclePlate || '', row.vanType, row.driverName || row.fullName, row.driverPhone || '',
+          row.fullName, row.phone, row.pickupPoint, row.passengerCount || '',
+          row.amount || 0,
+          check.isReady ? 'พร้อมส่งเบิก' : 'ยังไม่ครบ',
+          `${check.photoCount}/4`,
+          check.missingAll.join(', '),
+          docs.baseStatus,
+          row.photoFaceUrl || '', row.photoDocUrl || '', row.photoIdCardUrl || '', row.photoPassengerListUrl || ''
+        ])
+      );
+    });
     $('#btnPrintVoucherFromClaim')?.addEventListener('click', () => {
       openVoucherModal({
         id: $('#clId')?.value.trim() || '',
@@ -3770,6 +4308,7 @@
         closeModal('#claimModal');
         closeModal('#voucherModal');
         closeModal('#docPrintModal');
+        closeModal('#financeCoverModal');
       }
     });
   }
@@ -3779,6 +4318,7 @@
     const opts = '<option value="all">ทุกวัน (21–27 ธ.ค.)</option>' + dayOpts;
     $('#filterCentralDay').innerHTML = opts;
     $('#filterLeaderDay').innerHTML = opts;
+    if ($('#filterFinanceDay')) $('#filterFinanceDay').innerHTML = opts;
     const manifestDayEl = $('#manifestDay');
     if (manifestDayEl) {
       manifestDayEl.innerHTML = dayOpts;
