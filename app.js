@@ -937,6 +937,45 @@
   // ============================================================
   // Admin View & Reporting
   // ============================================================
+  const LOCAL_IDCARD_CACHE_KEY = 'van_prompt_local_idcard_v1';
+
+  function loadLocalIdCardCache() {
+    try {
+      const raw = localStorage.getItem(LOCAL_IDCARD_CACHE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveLocalIdCardCache(id, dataUrl) {
+    if (!id) return;
+    try {
+      const map = loadLocalIdCardCache();
+      if (dataUrl) {
+        map[id] = dataUrl;
+      } else {
+        delete map[id];
+      }
+      localStorage.setItem(LOCAL_IDCARD_CACHE_KEY, JSON.stringify(map));
+    } catch (e) {
+      // ignore quota errors
+    }
+  }
+
+  function applyLocalIdCardFallback(adminData) {
+    if (!adminData || !Array.isArray(adminData.leaderBookings)) return;
+    const cache = loadLocalIdCardCache();
+    adminData.leaderBookings.forEach((r) => {
+      if (!r.photoIdCardUrl && cache[r.id]) {
+        r.photoIdCardUrl = cache[r.id];
+      } else if (r.photoIdCardUrl && cache[r.id]) {
+        // Server now has the real Drive URL, remove local cache copy
+        saveLocalIdCardCache(r.id, '');
+      }
+    });
+  }
+
   async function loadAdminData(pin) {
     const btn = $('#btnAdminLogin');
     if (btn) {
@@ -946,6 +985,7 @@
 
     try {
       const data = await apiPost({ action: 'adminData', pin });
+      applyLocalIdCardFallback(data);
       state.adminPin = pin;
       state.adminData = data;
       state.publicSummary = data.summary;
@@ -1599,6 +1639,7 @@
           docStatus,
           note: fd.get('note')
         });
+        applyLocalIdCardFallback(updated);
         state.adminData = updated;
         state.publicSummary = updated.summary;
         closeModal('#editModal');
@@ -2000,6 +2041,8 @@
     btn.textContent = 'กำลังอัปโหลดรูปและบันทึกข้อมูล...';
 
     try {
+      const sentIdCardData = claimPhotoState.slots.idcard.newDataUrl || '';
+      const clearedIdCard = Boolean(claimPhotoState.slots.idcard.cleared);
       const updated = await apiPost({
         action: 'adminSaveLeaderReimbursement',
         pin: state.adminPin,
@@ -2021,19 +2064,40 @@
         note,
         photoFaceData: claimPhotoState.slots.face.newDataUrl || '',
         photoDocData: claimPhotoState.slots.doc.newDataUrl || '',
-        photoIdCardData: claimPhotoState.slots.idcard.newDataUrl || '',
+        photoIdCardData: sentIdCardData,
         photoPassengerListData: claimPhotoState.slots.passengers.newDataUrl || '',
         photoFaceClear: claimPhotoState.slots.face.cleared,
         photoDocClear: claimPhotoState.slots.doc.cleared,
-        photoIdCardClear: claimPhotoState.slots.idcard.cleared,
+        photoIdCardClear: clearedIdCard,
         photoPassengerListClear: claimPhotoState.slots.passengers.cleared
       });
+
+      const savedRow = id
+        ? updated.leaderBookings?.find((r) => r.id === id)
+        : [...(updated.leaderBookings || [])].reverse().find((r) => r.vehiclePlate === vehiclePlate && r.fullName === fullName);
+
+      let needsGasRedeploy = false;
+      if (savedRow) {
+        if (clearedIdCard) {
+          saveLocalIdCardCache(savedRow.id, '');
+        } else if (sentIdCardData && !savedRow.photoIdCardUrl) {
+          // Server Apps Script is still on older version without column 23; keep locally so printing works immediately
+          saveLocalIdCardCache(savedRow.id, sentIdCardData);
+          needsGasRedeploy = true;
+        }
+      }
+
+      applyLocalIdCardFallback(updated);
       state.adminData = updated;
       state.publicSummary = updated.summary;
       closeModal('#claimModal');
       renderHome();
       renderAdminDashboard();
-      showToast('บันทึกข้อมูลเบิกจ่ายและรูปภาพหลักฐานเรียบร้อยแล้ว', 'success');
+      if (needsGasRedeploy) {
+        showToast('บันทึกแล้วและพิมพ์ A4 ได้ทันที — แนะนำอัปเดต gas/Code.gs (Manage deployments → New version) เพื่อให้รูปบัตรประชาชนขึ้น Google Drive ถาวรด้วยครับ', 'error');
+      } else {
+        showToast('บันทึกข้อมูลเบิกจ่ายและรูปภาพหลักฐานเรียบร้อยแล้ว', 'success');
+      }
     } catch (err) {
       if (String(err.message || '').includes('Unknown POST action')) {
         showToast('กรุณานำโค้ดล่าสุดในไฟล์ gas/Code.gs ไปวางใน Apps Script แล้วกด Deploy → New version (อนุญาตสิทธิ์ Google Drive) ก่อนครับ', 'error');
@@ -3003,6 +3067,7 @@
     }
     .a4-doc-grid {
       flex: 1;
+      min-height: 0;
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -3013,6 +3078,8 @@
       border-radius: 3px;
       display: flex;
       flex-direction: column;
+      min-height: 0;
+      min-width: 0;
       overflow: hidden;
     }
     .a4-doc-box-head {
@@ -3022,9 +3089,12 @@
       font-size: 12.5px;
       font-weight: 700;
       text-align: center;
+      flex-shrink: 0;
     }
     .a4-doc-box-body {
       flex: 1;
+      min-height: 0;
+      min-width: 0;
       padding: 2mm;
       display: flex;
       align-items: center;
@@ -3034,8 +3104,8 @@
     .a4-doc-box-body img {
       max-width: 100%;
       max-height: ${imgMaxH};
-      width: 100%;
-      height: 100%;
+      width: auto;
+      height: auto;
       object-fit: contain;
       display: block;
     }
@@ -3054,6 +3124,7 @@
       font-size: 11.5px;
       padding-top: 2mm;
       border-top: 1px dashed #888;
+      flex-shrink: 0;
     }
   </style>
 </head>
@@ -3073,19 +3144,20 @@
     iframe = document.createElement('iframe');
     iframe.id = 'docPrintFrame';
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-10000px';
+    iframe.style.top = '0';
+    iframe.style.width = isLandscape ? '297mm' : '210mm';
+    iframe.style.height = isLandscape ? '210mm' : '297mm';
     iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.style.pointerEvents = 'none';
     document.body.appendChild(iframe);
 
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(printDocHtml);
-    doc.close();
-
-    const triggerPrint = () => {
+    let printed = false;
+    let waitStarted = false;
+    const triggerPrintOnce = () => {
+      if (printed) return;
+      printed = true;
       if (btn) {
         btn.disabled = false;
         btn.textContent = '🖨️ สั่งพิมพ์เอกสาร A4 (4 ช่อง)';
@@ -3094,28 +3166,38 @@
       iframe.contentWindow.print();
     };
 
-    iframe.onload = () => {
-      const imgs = Array.from(iframe.contentWindow.document.querySelectorAll('img'));
-      if (imgs.length === 0) {
-        setTimeout(triggerPrint, 200);
-        return;
+    const waitAndPrint = async () => {
+      if (waitStarted) return;
+      waitStarted = true;
+      try {
+        const imgs = Array.from(iframe.contentWindow.document.querySelectorAll('img'));
+        await Promise.all(
+          imgs.map((img) => {
+            const loadPromise = img.complete && img.naturalWidth > 0
+              ? Promise.resolve()
+              : new Promise((resolve) => {
+                  img.addEventListener('load', resolve, { once: true });
+                  img.addEventListener('error', resolve, { once: true });
+                });
+            return loadPromise.then(() => (img.decode ? img.decode().catch(() => {}) : undefined));
+          })
+        );
+      } catch (e) {
+        // fallback to print anyway
       }
-      let done = false;
-      const finishOnce = () => {
-        if (done) return;
-        done = true;
-        setTimeout(triggerPrint, 250);
-      };
-      const waitImgs = imgs.map((img) => {
-        if (img.complete) return Promise.resolve();
-        return new Promise((resolve) => {
-          img.addEventListener('load', resolve, { once: true });
-          img.addEventListener('error', resolve, { once: true });
-        });
-      });
-      Promise.all(waitImgs).then(finishOnce);
-      setTimeout(finishOnce, 5000);
+      setTimeout(triggerPrintOnce, 200);
     };
+
+    iframe.onload = waitAndPrint;
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printDocHtml);
+    doc.close();
+
+    // Fallback in case load event fired synchronously during doc.close()
+    setTimeout(waitAndPrint, 500);
+    setTimeout(triggerPrintOnce, 6000);
   }
 
   function closeModal(selector) {
@@ -3349,11 +3431,21 @@
       const dpFile = e.target.closest('[data-dp-file]');
       if (dpFile && dpFile.files && dpFile.files[0]) {
         const slot = dpFile.dataset.dpFile;
+        const meta = PHOTO_SLOT_META[slot] || { maxDim: 1280, quality: 0.85 };
         const reader = new FileReader();
         reader.onload = () => {
-          docPrintState.photos[slot] = reader.result;
-          renderDocPrintPreview();
-          showToast('อัปเดตรูปภาพในหน้าพรีวิว A4 แล้ว', 'success');
+          const img = new Image();
+          img.onload = () => {
+            const compressed = compressCanvasToJpeg(img, img.width, img.height, meta.maxDim, meta.quality, false);
+            docPrintState.photos[slot] = compressed;
+            renderDocPrintPreview();
+            showToast('อัปเดตรูปภาพในหน้าพรีวิว A4 แล้ว', 'success');
+          };
+          img.onerror = () => {
+            docPrintState.photos[slot] = reader.result;
+            renderDocPrintPreview();
+          };
+          img.src = reader.result;
         };
         reader.readAsDataURL(dpFile.files[0]);
         dpFile.value = '';
