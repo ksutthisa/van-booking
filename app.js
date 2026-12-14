@@ -2275,7 +2275,7 @@
     const pax = Number($('#vcNewPax')?.value || 0);
     const leaderName = $('#vcNewLeaderName')?.value.trim() || '';
 
-    const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
+    const parts = ['ค่าเช่ารถตู้รับ-ส่งสาธุชน'];
     if (vanType) parts.push(`(${vanType})`);
     if (plate) parts.push(`ทะเบียน ${plate}`);
 
@@ -2336,9 +2336,14 @@
       : 'ศูนย์พุทธศาสตร์ศึกษา DCI จ.พระนครศรีอยุธยา';
 
     if (sourceRow) {
-      const parts = ['ค่าเหมารถตู้รับ-ส่งสาธุชน'];
+      const parts = ['ค่าเช่ารถตู้รับ-ส่งสาธุชน'];
       if (sourceRow.vanType) parts.push(`(${sourceRow.vanType})`);
       if (sourceRow.vehiclePlate) parts.push(`ทะเบียน ${sourceRow.vehiclePlate}`);
+      const rawNote = String(sourceRow.note || '').replace(/\[เอกสาร:[^\]]*\]/g, '').trim();
+      const cleanNote = rawNote === 'นำเข้าจากชีตเดิม' ? '' : rawNote;
+      if (cleanNote) {
+        parts.push(/^\(.*\)$/.test(cleanNote) ? cleanNote : `(${cleanNote})`);
+      }
       const line1Desc = parts.join(' ');
 
       const detailParts = [];
@@ -2362,7 +2367,7 @@
       if ($('#vcNewDriverPhone')) $('#vcNewDriverPhone').value = '';
       if ($('#vcNewLeaderName')) $('#vcNewLeaderName').value = '';
       voucherItems = [
-        { desc: 'ค่าเหมารถตู้รับ-ส่งสาธุชน', amount: '' }
+        { desc: 'ค่าเช่ารถตู้รับ-ส่งสาธุชน', amount: '' }
       ];
     }
 
@@ -4049,7 +4054,8 @@
         phone: $('#clPhone')?.value.trim() || '',
         departDate: Number($('#clDepartDate')?.value || 27),
         reimburse: $('#clReimburse')?.value || 'เบิก',
-        amount: Number($('#clAmount')?.value || 0)
+        amount: Number($('#clAmount')?.value || 0),
+        note: $('#clNote')?.value.trim() || ''
       });
     });
 
